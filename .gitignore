@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Next.js / build outputs
+.next/
+out/
+dist/
+build/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+
+# External reference repositories (must remain untracked)
+synapse-os/
+widgetify-extension/
+btime-desktop/
