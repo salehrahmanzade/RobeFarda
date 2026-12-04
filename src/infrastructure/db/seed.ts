@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { closeDbPool, getDb, type LifeOsDatabase } from "./index";
 import { appUsers, changeLog, lifeAreas } from "./schema";
 
@@ -64,6 +65,7 @@ export interface SeedResult {
 
 export async function seedDatabase(db: LifeOsDatabase): Promise<SeedResult> {
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${DEFAULT_PERSONAL_USER_ID}::text, 0))`);
     const insertedUsers = await tx
       .insert(appUsers)
       .values({

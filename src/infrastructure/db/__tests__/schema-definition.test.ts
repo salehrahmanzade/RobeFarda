@@ -53,16 +53,16 @@ const INITIAL_SQL_PATH = path.join(MIGRATIONS_DIR, "0000_init_v0_2_0.sql");
 const JOURNAL_PATH = path.join(MIGRATIONS_DIR, "meta", "_journal.json");
 
 describe("PostgreSQL v0.2.0 Drizzle schema & migration definitions", () => {
-  it("exports all 36 expected tables in schema/index.ts", () => {
+  it("exports the 36 core tables and two account tables in schema/index.ts", () => {
     const schemaTables = Object.values(schema);
-    expect(schemaTables).toHaveLength(36);
+    expect(schemaTables).toHaveLength(38);
 
     const actualTableNames = schemaTables.map((table) => getTableConfig(table).name).sort();
-    const expectedSorted = [...EXPECTED_TABLES].sort();
+    const expectedSorted = [...EXPECTED_TABLES, "account_attempts", "account_sessions"].sort();
     expect(actualTableNames).toEqual(expectedSorted);
   });
 
-  it("enforces zero ON DELETE CASCADE and matches 54 RESTRICT + 1 SET NULL foreign keys", () => {
+  it("enforces zero ON DELETE CASCADE and matches 55 RESTRICT + 1 SET NULL foreign keys", () => {
     let restrictCount = 0;
     let setNullCount = 0;
 
@@ -78,7 +78,7 @@ describe("PostgreSQL v0.2.0 Drizzle schema & migration definitions", () => {
       }
     }
 
-    expect(restrictCount).toBe(54);
+    expect(restrictCount).toBe(55);
     expect(setNullCount).toBe(1);
   });
 
@@ -150,7 +150,7 @@ describe("PostgreSQL v0.2.0 Drizzle schema & migration definitions", () => {
     expect(journal.entries[0]?.tag).toBe("0000_init_v0_2_0");
 
     const migrations = readMigrationFiles({ migrationsFolder: MIGRATIONS_DIR });
-    expect(migrations).toHaveLength(1);
+    expect(migrations).toHaveLength(2);
     expect(migrations[0]?.sql.length).toBeGreaterThanOrEqual(50);
   });
 

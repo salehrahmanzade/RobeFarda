@@ -11,7 +11,7 @@
 
 - **Persian-First & RTL Ergonomics:** Built natively for Persian (`fa-IR`), `RTL` layout direction, and the **Jalali (شمسی)** calendar (`ش، ی، د، س، چ، پ، ج`) alongside seamless `LTR` and Gregorian/IANA timezone support.
 - **Visual Identity (*Canopy & Clarity*):** Defined in [`DESIGN.md`](../DESIGN.md) — Forest Botanical palette (`#1B4332`, `#40916C`, `#52B788`, `#E09F3E`), `Vazirmatn` + `Inter` with `tabular-nums`, Light (*Morning Mist & Canopy*) and Dark (*Midnight Woods*) modes, 3-pane desktop workspace (`68px` nav rail, central timeline/canvas, `340–380px` contextual inspector drawer), and living botanical feedback.
-- **PostgreSQL as Single Source of Truth:** All domain data, hierarchies, habits, time tracking, notes, sync state, and AI proposals/audit logs live in PostgreSQL (`42` tables across core + AI phases) — never in Markdown vaults or unpersisted model memory.
+- **PostgreSQL as Single Source of Truth:** Domain data, account sessions, sync state and AI proposals/audit logs live in PostgreSQL. The target is 44 tables across core, accounts and AI.
 
 ---
 
@@ -43,9 +43,10 @@ Every feature works completely offline or without AI provider credentials:
 
 Authoritative schemas: [`docs/schema-reference-v0.2.0.sql`](schema-reference-v0.2.0.sql) and [`docs/ai_native_lifeos_v0_2_0.md`](ai_native_lifeos_v0_2_0.md) §6 (with Phase 4/5 SQL refinements tracked in [`docs/ARCHITECTURE.md`](ARCHITECTURE.md)).
 
-| Domain Area | Tables (`42` Total) | Key Design Invariants |
+| Domain Area | Tables (`44` Total) | Key Design Invariants |
 |---|---|---|
 | **Tenant & Taxonomy (3)** | `app_users`, `life_areas`, `tags` | `user_id` ownership, `UNIQUE(user_id, id)`, active-only `lower(name)` unique indexes (`WHERE deleted_at IS NULL`) |
+| **Account Infrastructure (2)** | `account_sessions`, `account_attempts` | Revocable hashed session tokens and database-backed attempt limits |
 | **Strategy & Structure (5)** | `visions`, `goals`, `roadmaps`, `milestones`, `projects` | `Goal → Roadmap` and `Roadmap → Milestone` structural (`1:N`); `Vision`, `Goal`, `Project` independent; `ON DELETE RESTRICT` |
 | **Execution & Habits (6)** | `recurring_activity_groups`, `recurrence_rule_versions`, `activities`, `activity_steps`, `habit_target_versions`, `habit_checkins` | Immutable `Activity.type` (`task`/`todo`/`habit`); Habits stay single row (`recurring_group_id IS NULL`) with GiST non-overlapping targets; Recurrence strictly for `task`/`todo` |
 | **Time & External Calendar (4)** | `time_blocks`, `time_entries`, `calendar_connections`, `external_calendar_events` | `TimeBlock` (`ends_at > starts_at`) separate from actual `TimeEntry` focus logs; MVP Google Calendar `one_way_in` + dedicated `LifeOS` outbound calendar |
@@ -87,9 +88,9 @@ Per [`AGENTS.md`](../AGENTS.md) §2, `schema-reference-v0.2.0.sql` + `AGENTS.md`
 
 | Phase | Scope & Exit Criteria |
 |---|---|
-| **Phase 0: Foundation** *(Current)* | Next.js + Drizzle + PostgreSQL 18 + Zod bootstrap; 36-table v0.2.0 schema & migration; centralized `src/shared/date-time/` (Jalali + IANA TZ) with unit tests |
+| **Phase 0: Foundation** | Next.js + Drizzle + PostgreSQL 18 + Zod bootstrap; 36-table v0.2.0 schema & migration; centralized `src/shared/date-time/` (Jalali + IANA TZ) with unit tests |
 | **Phase 1: Core Domain & Vertical Slice** | Application Use Cases + real Direct Mode CRUD UI for `LifeArea`, `Vision`, `Goal`, `Roadmap`, `Milestone`, `Project`, `Activity`, `Note` + 14 M:N links + Lifecycle/Restore tests |
-| **Phase 2: Execution & Planning** | `Today` (Tasks / Todos / Habits), `activity_steps`, `Habit Check-in` (auto-Missed & Backfill), `Recurrence` engine (`is_detached`, Jalali/Gregorian, overflow policy), Daily/Weekly Planner, `TimeBlock` & `TimeEntry` Forest focus timer |
+| **Phase 2: Execution & Planning** *(Next)* | `Today` (Tasks / Todos / Habits), `activity_steps`, `Habit Check-in` (auto-Missed & Backfill), `Recurrence` engine (`is_detached`, Jalali/Gregorian, overflow policy), Daily/Weekly Planner, `TimeBlock` & `TimeEntry` Forest focus timer |
 | **Phase 3: Progress & Living World v1** | Pure `ProgressEngine` (`automatic` DISTINCT deduplication, `weighted_automatic` 100% validation, `hybrid` milestones, cycle detection) + Knowledge Hub v1 (`Domain Graph` + `Progress Landscape`: road, station, flag, growth tiers) |
 | **Phase 4: AI Brain MVP** | 6 AI tables migration (with PG15+ `ON DELETE SET NULL (<col>)`), Gemini/OpenAI adapters, Index-first Context Builder, Single-flight queue, SSE streaming, 5 MVP skills (`capture`, `goal-coach`, `roadmap-architect`, `daily-weekly-planner`, `reviewer`) + `insight-analyst`, Proposals + Ghost Preview + Undo |
 | **Phase 5: Offline Sync, Clients & Integrations** | Outbox + Push/Pull (`change_log.seq`) + Field-Group LWW on Web (`Dexie`), Android (`Capacitor`), Windows (`Electron` MIT), Browser Extension (`MV3 Cleanroom WXT`), Google Calendar OAuth 2.0 (`one_way_in` + `LifeOS` outbound) |

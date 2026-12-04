@@ -17,6 +17,7 @@ export const appUsers = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").unique("uq_app_users_email"),
+    passwordHash: text("password_hash"),
     displayName: varchar("display_name", { length: 120 }),
     timezone: varchar("timezone", { length: 64 }).notNull().default("Asia/Tehran"),
     locale: varchar("locale", { length: 16 }).notNull().default("fa-IR"),

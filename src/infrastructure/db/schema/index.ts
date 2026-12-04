@@ -1,3 +1,4 @@
+import { accountAttempts, accountSessions } from "./accounts";
 import {
   activities,
   activitySteps,
@@ -33,6 +34,8 @@ import {
 } from "./time";
 
 export {
+  accountAttempts,
+  accountSessions,
   activities,
   activityGoals,
   activityLifeAreas,
@@ -72,6 +75,8 @@ export {
 };
 
 export const schema = {
+  accountAttempts,
+  accountSessions,
   appUsers,
   lifeAreas,
   tags,

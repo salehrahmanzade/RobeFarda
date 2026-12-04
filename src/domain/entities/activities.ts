@@ -1,0 +1,319 @@
+import { isValidIanaTimeZone } from "../../shared/date-time";
+import { DEFAULT_SORT_KEY } from "../../shared/sort-key";
+import { InvariantViolationError, ValidationError } from "../errors";
+
+export type ActivityType = "task" | "todo" | "habit";
+export type CompletionState = "open" | "completed" | "cancelled";
+export type HabitMeasurement = "boolean" | "quantity" | "duration";
+export type CalendarSystem = "gregorian" | "jalali";
+export type MonthDayOverflowPolicy = "skip" | "clamp_last_day";
+export type RecurringGroupState = "active" | "stopped" | "archived";
+
+export interface RecurringActivityGroup {
+  readonly id: string;
+  readonly userId: string;
+  readonly title: string | null;
+  readonly activityType: "task" | "todo";
+  readonly recurrenceRule: Record<string, unknown>;
+  readonly ruleVersion: number;
+  readonly calendarSystem: CalendarSystem;
+  readonly monthDayOverflowPolicy: MonthDayOverflowPolicy;
+  readonly timezone: string;
+  readonly startsAt: Date;
+  readonly endsAt: Date | null;
+  readonly generationUntil: Date | null;
+  readonly state: RecurringGroupState;
+  readonly stoppedAt: Date | null;
+  readonly archivedAt: Date | null;
+  readonly deletedAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly clientModifiedAt: Date | null;
+  readonly serverRevision: number;
+}
+
+export interface RecurrenceRuleVersion {
+  readonly id: string;
+  readonly userId: string;
+  readonly recurringGroupId: string;
+  readonly ruleVersion: number;
+  readonly effectiveFrom: Date;
+  readonly ruleJson: Record<string, unknown>;
+  readonly createdAt: Date;
+}
+
+export interface Activity {
+  readonly id: string;
+  readonly userId: string;
+  readonly recurringGroupId: string | null;
+  readonly occurrenceKey: string | null;
+  readonly generatedByRuleVersion: number | null;
+  readonly isDetached: boolean;
+  readonly overriddenFields: readonly string[];
+
+  readonly type: ActivityType;
+  readonly title: string;
+  readonly description: string | null;
+
+  readonly scheduledAt: Date | null;
+  readonly dueAt: Date | null;
+  readonly plannedForDate: string | null; // YYYY-MM-DD
+  readonly isAllDay: boolean;
+  readonly isStarred: boolean;
+  readonly priority: number; // 0..3
+  readonly sortKey: string;
+
+  readonly estimatedDurationSeconds: number | null;
+  readonly completionState: CompletionState;
+  readonly completedAt: Date | null;
+
+  readonly habitScheduleRule: Record<string, unknown> | null;
+  readonly habitTimezone: string | null;
+  readonly habitMeasurement: HabitMeasurement | null;
+  readonly habitTargetValue: number | null;
+  readonly habitTargetUnit: string | null;
+  readonly habitAdviceTime: string | null;
+
+  readonly archivedAt: Date | null;
+  readonly deletedAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly clientModifiedAt: Date | null;
+  readonly serverRevision: number;
+}
+
+export interface ActivityStep {
+  readonly id: string;
+  readonly userId: string;
+  readonly activityId: string;
+  readonly title: string;
+  readonly isCompleted: boolean;
+  readonly sortKey: string;
+  readonly deletedAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly clientModifiedAt: Date | null;
+  readonly serverRevision: number;
+}
+
+export interface HabitTargetVersion {
+  readonly id: string;
+  readonly userId: string;
+  readonly activityId: string;
+  readonly effectiveFrom: string; // YYYY-MM-DD
+  readonly effectiveTo: string | null; // YYYY-MM-DD
+  readonly measurement: HabitMeasurement;
+  readonly targetValue: number | null;
+  readonly unit: string | null;
+  readonly deletedAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly serverRevision: number;
+}
+
+export interface HabitCheckin {
+  readonly id: string;
+  readonly userId: string;
+  readonly activityId: string;
+  readonly occurrenceDate: string; // YYYY-MM-DD
+  readonly isCompleted: boolean;
+  readonly recordedValue: number | null;
+  readonly note: string | null;
+  readonly recordedAt: Date;
+  readonly clientRecordedAt: Date | null;
+  readonly deletedAt: Date | null;
+  readonly updatedAt: Date;
+  readonly serverRevision: number;
+}
+
+export function isHabitActivity(activity: Pick<Activity, "type">): boolean {
+  return activity.type === "habit";
+}
+
+export function isRecurringInstance(
+  activity: Pick<Activity, "recurringGroupId">,
+): boolean {
+  return activity.recurringGroupId !== null;
+}
+
+export function isCompletedActivity(
+  activity: Pick<Activity, "completionState">,
+): boolean {
+  return activity.completionState === "completed";
+}
+
+export function isCancelledActivity(
+  activity: Pick<Activity, "completionState">,
+): boolean {
+  return activity.completionState === "cancelled";
+}
+
+export function assertHabitHasNoRecurringGroup(
+  type: ActivityType,
+  recurringGroupId: string | null | undefined,
+): void {
+  if (type === "habit" && recurringGroupId != null) {
+    throw new InvariantViolationError(
+      "Habit activities cannot belong to a recurring_activity_group",
+      {
+        code: "INVARIANT_VIOLATION",
+        details: { type, recurringGroupId },
+      },
+    );
+  }
+}
+
+export function assertActivityPriority(priority: number): void {
+  if (!Number.isInteger(priority) || priority < 0 || priority > 3) {
+    throw new ValidationError("Activity priority must be an integer between 0 and 3", {
+      details: { priority },
+    });
+  }
+}
+
+export interface CreateActivityEntityParams {
+  readonly id: string;
+  readonly userId: string;
+  readonly type?: ActivityType;
+  readonly title: string;
+  readonly description?: string | null;
+  readonly recurringGroupId?: string | null;
+  readonly occurrenceKey?: string | null;
+  readonly generatedByRuleVersion?: number | null;
+  readonly isDetached?: boolean;
+  readonly overriddenFields?: readonly string[];
+  readonly scheduledAt?: Date | null;
+  readonly dueAt?: Date | null;
+  readonly plannedForDate?: string | null;
+  readonly isAllDay?: boolean;
+  readonly isStarred?: boolean;
+  readonly priority?: number;
+  readonly sortKey?: string;
+  readonly estimatedDurationSeconds?: number | null;
+  readonly completionState?: CompletionState;
+  readonly completedAt?: Date | null;
+  readonly habitScheduleRule?: Record<string, unknown> | null;
+  readonly habitTimezone?: string | null;
+  readonly habitMeasurement?: HabitMeasurement | null;
+  readonly habitTargetValue?: number | null;
+  readonly habitTargetUnit?: string | null;
+  readonly habitAdviceTime?: string | null;
+  readonly clientModifiedAt?: Date | null;
+  readonly now: Date;
+}
+
+export function createActivityEntity(params: CreateActivityEntityParams): Activity {
+  const title = params.title.trim();
+  if (title.length === 0) {
+    throw new ValidationError("Activity title cannot be empty", {
+      details: { field: "title" },
+    });
+  }
+
+  const type: ActivityType = params.type ?? "todo";
+  const recurringGroupId = params.recurringGroupId ?? null;
+  assertHabitHasNoRecurringGroup(type, recurringGroupId);
+
+  const priority = params.priority ?? 0;
+  assertActivityPriority(priority);
+
+  if (
+    params.estimatedDurationSeconds !== null &&
+    params.estimatedDurationSeconds !== undefined &&
+    (!Number.isInteger(params.estimatedDurationSeconds) ||
+      params.estimatedDurationSeconds < 0)
+  ) {
+    throw new ValidationError(
+      "estimatedDurationSeconds must be a non-negative integer",
+      { details: { estimatedDurationSeconds: params.estimatedDurationSeconds } },
+    );
+  }
+
+  if (
+    params.habitTimezone !== null &&
+    params.habitTimezone !== undefined &&
+    !isValidIanaTimeZone(params.habitTimezone)
+  ) {
+    throw new ValidationError("habitTimezone must be a valid IANA timezone", {
+      details: { habitTimezone: params.habitTimezone },
+    });
+  }
+
+  const completionState: CompletionState = params.completionState ?? "open";
+  const completedAt =
+    params.completedAt !== undefined
+      ? params.completedAt
+      : completionState === "completed"
+        ? params.now
+        : null;
+
+  return {
+    id: params.id,
+    userId: params.userId,
+    recurringGroupId,
+    occurrenceKey: params.occurrenceKey ?? null,
+    generatedByRuleVersion: params.generatedByRuleVersion ?? null,
+    isDetached: params.isDetached ?? false,
+    overriddenFields: params.overriddenFields ?? [],
+    type,
+    title,
+    description: params.description ?? null,
+    scheduledAt: params.scheduledAt ?? null,
+    dueAt: params.dueAt ?? null,
+    plannedForDate: params.plannedForDate ?? null,
+    isAllDay: params.isAllDay ?? false,
+    isStarred: params.isStarred ?? false,
+    priority,
+    sortKey: params.sortKey ?? DEFAULT_SORT_KEY,
+    estimatedDurationSeconds: params.estimatedDurationSeconds ?? null,
+    completionState,
+    completedAt,
+    habitScheduleRule: type === "habit" ? (params.habitScheduleRule ?? null) : null,
+    habitTimezone: type === "habit" ? (params.habitTimezone ?? null) : null,
+    habitMeasurement: type === "habit" ? (params.habitMeasurement ?? null) : null,
+    habitTargetValue: type === "habit" ? (params.habitTargetValue ?? null) : null,
+    habitTargetUnit: type === "habit" ? (params.habitTargetUnit ?? null) : null,
+    habitAdviceTime: type === "habit" ? (params.habitAdviceTime ?? null) : null,
+    archivedAt: null,
+    deletedAt: null,
+    createdAt: params.now,
+    updatedAt: params.now,
+    clientModifiedAt: params.clientModifiedAt ?? null,
+    serverRevision: 1,
+  };
+}
+
+export interface CreateActivityStepEntityParams {
+  readonly id: string;
+  readonly userId: string;
+  readonly activityId: string;
+  readonly title: string;
+  readonly isCompleted?: boolean;
+  readonly sortKey?: string;
+  readonly clientModifiedAt?: Date | null;
+  readonly now: Date;
+}
+
+export function createActivityStepEntity(
+  params: CreateActivityStepEntityParams,
+): ActivityStep {
+  const title = params.title.trim();
+  if (title.length === 0) {
+    throw new ValidationError("ActivityStep title cannot be empty", {
+      details: { field: "title" },
+    });
+  }
+  return {
+    id: params.id,
+    userId: params.userId,
+    activityId: params.activityId,
+    title,
+    isCompleted: params.isCompleted ?? false,
+    sortKey: params.sortKey ?? DEFAULT_SORT_KEY,
+    deletedAt: null,
+    createdAt: params.now,
+    updatedAt: params.now,
+    clientModifiedAt: params.clientModifiedAt ?? null,
+    serverRevision: 1,
+  };
+}

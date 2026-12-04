@@ -1,6 +1,6 @@
 # LifeOS — Software Architecture
 
-**Status:** Active Foundation (Phase 0)  
+**Status:** Phase 1 hardened; Phase 2 implementation pending
 **Architectural Style:** Strict Layered Modular Monolith on Next.js App Router + PostgreSQL 18 / Drizzle ORM
 
 ---
@@ -82,7 +82,7 @@ Every state mutation — whether triggered by **Direct Mode UI**, **approved AI 
 ## 5. Auth, OAuth & BYOK Separation + AES-256-GCM
 
 LifeOS isolates three independent credential flows (`Settings → Connections`):
-1. **LifeOS App Auth:** In Phase 0/1, an `AuthContext` application port resolves the active local/personal `app_users.id` (preserving strict `user_id` tenant scoping across all queries and FKs without expanding `app_users` prematurely; `app_users` currently omits `password_hash` / refresh-token tables). Later phases plug JWT/Session or `openid email profile` behind the same `AuthContext` port.
+1. **LifeOS App Auth:** Email/password and revocable PostgreSQL sessions identify the current `app_users.id`. The workspace checks the session on the server and the API independently enforces owner-scoped access. Account setup, legacy adoption and native client boundaries are documented in [ADR-006](adr/ADR-006-account-boundary-and-client-growth.md).
 2. **Google Calendar OAuth 2.0:** Separate OAuth flow (`calendar.readonly` in initial sync, `calendar.events` only for dedicated `LifeOS` calendar); encrypted tokens saved in `calendar_connections.encrypted_credentials`.
 3. **AI Provider BYOK / Official OAuth:** Separate records in `ai_provider_connections` (`gemini_api`, `openai_api`, etc.); API keys encrypted server-side via **`AES-256-GCM`** using a master key outside PostgreSQL (`env` / KMS), returning only masked `secret_hint` (`...a8F2`) to UI. Browser cookies, user passwords, or unofficial session scraping are strictly prohibited.
 

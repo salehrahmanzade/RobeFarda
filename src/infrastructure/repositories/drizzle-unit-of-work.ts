@@ -1,0 +1,53 @@
+import type { RepositoryRegistry, UnitOfWork } from "../../application/ports";
+import type { LifeOsDatabase } from "../db";
+import { createDrizzleChangeLogRepository } from "./drizzle-change-log.repository";
+import {
+  createDrizzleLifeAreaRepository,
+  createDrizzleTagRepository,
+  createDrizzleVisionRepository,
+} from "./drizzle-core.repositories";
+import {
+  createDrizzleActivityRepository,
+  createDrizzleActivityStepRepository,
+  createDrizzleNoteRepository,
+} from "./drizzle-execution.repositories";
+import {
+  createDrizzleGoalRepository,
+  createDrizzleMilestoneRepository,
+  createDrizzleProjectRepository,
+  createDrizzleRoadmapRepository,
+} from "./drizzle-planning.repositories";
+import { createDrizzleProgressReaderRepository } from "./drizzle-progress-reader.repository";
+import { createDrizzleRelationRepository } from "./drizzle-relations.repository";
+import type { DbExecutor } from "./repository-helpers";
+
+export function createDrizzleRepositoryRegistry(
+  executor: DbExecutor,
+): RepositoryRegistry {
+  return {
+    lifeAreas: createDrizzleLifeAreaRepository(executor),
+    tags: createDrizzleTagRepository(executor),
+    visions: createDrizzleVisionRepository(executor),
+    goals: createDrizzleGoalRepository(executor),
+    roadmaps: createDrizzleRoadmapRepository(executor),
+    milestones: createDrizzleMilestoneRepository(executor),
+    projects: createDrizzleProjectRepository(executor),
+    activities: createDrizzleActivityRepository(executor),
+    activitySteps: createDrizzleActivityStepRepository(executor),
+    notes: createDrizzleNoteRepository(executor),
+    relations: createDrizzleRelationRepository(executor),
+    progressReader: createDrizzleProgressReaderRepository(executor),
+    changeLog: createDrizzleChangeLogRepository(executor),
+  };
+}
+
+export class DrizzleUnitOfWork implements UnitOfWork {
+  constructor(private readonly db: LifeOsDatabase) {}
+
+  async execute<T>(fn: (repos: RepositoryRegistry) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      const repos = createDrizzleRepositoryRegistry(tx);
+      return fn(repos);
+    });
+  }
+}

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --font-sans: "Vazirmatn", "Inter", system-ui, -apple-system, sans-serif;
   --color-canvas: var(--bg-canvas);
@@ -7,6 +9,7 @@
   --color-subtle: var(--bg-subtle);
   --color-border-subtle: var(--border-subtle);
   --color-brand-primary: var(--brand-primary);
+  --color-brand-primary-fg: var(--brand-primary-fg);
   --color-brand-hover: var(--brand-hover);
   --color-accent-sprout: var(--accent-sprout);
   --color-accent-leaf: var(--accent-leaf);
@@ -20,39 +23,95 @@
 
 :root {
   color-scheme: light;
+
+  /* Morning Mist & Canopy — Light Mode */
   --bg-canvas: #f4f7f5;
   --bg-surface: #ffffff;
   --bg-subtle: #edf3ef;
   --border-subtle: #dce7e0;
+
   --brand-primary: #1b4332;
+  --brand-primary-fg: #ffffff;
   --brand-hover: #2d6a4f;
   --accent-sprout: #40916c;
   --accent-leaf: #52b788;
   --tint-moss: #d8f3dc;
   --accent-sun: #e09f3e;
   --accent-earth: #bc6c25;
+
   --text-primary: #102a1e;
   --text-secondary: #4a6356;
   --text-muted: #849b8e;
+
+  /* Pastel Activity & LifeArea Pill Palette */
+  --pill-sage-bg: #e3f5ea;
+  --pill-sage-text: #1b4332;
+  --pill-sage-bar: #52b788;
+
+  --pill-sky-bg: #e2f1f8;
+  --pill-sky-text: #1d4e68;
+  --pill-sky-bar: #4ea8de;
+
+  --pill-sand-bg: #fdf0d5;
+  --pill-sand-text: #7f4f24;
+  --pill-sand-bar: #e09f3e;
+
+  --pill-lavender-bg: #efe9fa;
+  --pill-lavender-text: #4a3475;
+  --pill-lavender-bar: #9d8df1;
+
+  --pill-clay-bg: #fce8e2;
+  --pill-clay-text: #8c2d19;
+  --pill-clay-bar: #e07a5f;
+
+  --fab-shadow: 0 10px 30px -10px rgba(27, 67, 50, 0.14);
 }
 
 :root[data-theme="dark"],
 .dark {
   color-scheme: dark;
+
+  /* Midnight Woods — Dark Mode */
   --bg-canvas: #0b1712;
   --bg-surface: #12241c;
   --bg-subtle: #193227;
   --border-subtle: #234234;
+
   --brand-primary: #52b788;
+  --brand-primary-fg: #102a1e;
   --brand-hover: #40916c;
   --accent-sprout: #40916c;
   --accent-leaf: #52b788;
   --tint-moss: #193227;
   --accent-sun: #e09f3e;
   --accent-earth: #bc6c25;
+
   --text-primary: #ecf5f0;
   --text-secondary: #95b2a3;
   --text-muted: #6f8f7f;
+
+  /* Pastel Activity & LifeArea Pill Palette (Dark Mode AA Contrast) */
+  --pill-sage-bg: #173829;
+  --pill-sage-text: #c7f0d6;
+  --pill-sage-bar: #52b788;
+
+  --pill-sky-bg: #163242;
+  --pill-sky-text: #bce4f7;
+  --pill-sky-bar: #4ea8de;
+
+  --pill-sand-bg: #362712;
+  --pill-sand-text: #f7dcac;
+  --pill-sand-bar: #e09f3e;
+
+  --pill-lavender-bg: #29203e;
+  --pill-lavender-text: #ddd3fa;
+  --pill-lavender-bar: #9d8df1;
+
+  --pill-clay-bg: #3b1e18;
+  --pill-clay-text: #fad0c4;
+  --pill-clay-bar: #e07a5f;
+
+  --fab-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.42);
 }
 
 html,
@@ -61,4 +120,32 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   line-height: 1.6;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.forest-hero-gradient {
+  background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 60%, #40916c 100%);
+}
+
+.forest-fab-shadow {
+  box-shadow: var(--fab-shadow);
+}
+
+.forest-transition {
+  transition-property: color, background-color, border-color, opacity, transform, box-shadow;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.forest-hatch-pattern {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    color-mix(in srgb, var(--border-subtle) 55%, transparent) 6px,
+    color-mix(in srgb, var(--border-subtle) 55%, transparent) 7px
+  );
 }
