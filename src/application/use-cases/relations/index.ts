@@ -35,6 +35,7 @@ interface RelationEndpointSpec {
   readonly targetType: EndpointEntityType;
 }
 
+// Keep endpoint ownership rules centralized for all fourteen relation tables.
 const RELATION_ENDPOINT_MAP: Readonly<
   Record<DomainRelationKind, RelationEndpointSpec>
 > = {

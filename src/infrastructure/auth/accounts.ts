@@ -20,6 +20,7 @@ function derive(password: string, salt: string): Promise<Buffer> {
   });
 }
 
+/** Store only a salted scrypt digest and compare derived keys in constant time. */
 export const accountPasswords: AccountPasswords = {
   async hash(password) {
     const salt = randomBytes(16).toString("hex");
@@ -65,6 +66,7 @@ async function issueSession(executor: DbExecutor, userId: string) {
   return { token, expiresAt };
 }
 
+/** Keep registration and session creation atomic so no orphan account is left behind. */
 export function createAccountStore(db = getDb()): AccountStore {
   return {
     create(input) {

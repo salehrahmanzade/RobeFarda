@@ -184,6 +184,10 @@ function pushGrouped<T>(map: Map<string, T[]>, key: string, value: T): void {
   }
 }
 
+/**
+ * Builds lookup maps once so recursive calculations avoid rescanning the
+ * complete snapshot for every related entity and activity.
+ */
 function buildIndexedGraph(
   snapshot: ProgressGraphSnapshot,
 ): IndexedProgressGraph {

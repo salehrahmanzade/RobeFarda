@@ -61,6 +61,7 @@ export function buildListConditions(
     conditions.push(isNull(archivedAtCol));
   }
   if (query?.cursor !== undefined) {
+    // Match the full ORDER BY tuple so equal sort keys cannot disappear at page boundaries.
     const order = useAsciiCollation ? sql`${cursorCol} COLLATE "C"` : cursorCol;
     conditions.push(query.cursorId
       ? sql`(${order}, ${idCol}) > (${query.cursor}, ${query.cursorId}::uuid)`

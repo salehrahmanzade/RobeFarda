@@ -9,7 +9,8 @@ export function createDrizzleChangeLogRepository(
 ): ChangeLogRepository {
   return {
     async append(input) {
-      // Hold until commit so an earlier cursor for this user cannot commit late.
+      // Serialize per-user sequence allocation through commit. Otherwise a later
+      // sequence could become visible first and make Pull skip the earlier row.
       await executor.execute(sql`select pg_advisory_xact_lock(hashtextextended(${input.userId}::text, 0))`);
       const [row] = await executor
         .insert(changeLog)

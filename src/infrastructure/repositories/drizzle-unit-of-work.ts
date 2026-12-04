@@ -46,6 +46,7 @@ export class DrizzleUnitOfWork implements UnitOfWork {
 
   async execute<T>(fn: (repos: RepositoryRegistry) => Promise<T>): Promise<T> {
     return this.db.transaction(async (tx) => {
+      // Every repository in this callback shares the same transaction, including change_log writes.
       const repos = createDrizzleRepositoryRegistry(tx);
       return fn(repos);
     });
