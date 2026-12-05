@@ -1,29 +1,35 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { ProgressReaderRepository } from "../../application/ports";
 import type {
   ActivityType,
   CompletionState,
   GoalStatus,
+  HabitCheckin,
   MilestoneCompletionMode,
   MilestoneStatus,
   ProgressMode,
   ProjectStatus,
   RoadmapStatus,
 } from "../../domain/entities";
-import type { ProgressGraphSnapshot } from "../../domain/policies";
+import {
+  type ProgressGraphSnapshot,
+  evaluateHabitSummary,
+} from "../../domain/policies";
 import {
   activities,
   activityGoals,
   activityMilestones,
   activityProjects,
+  appUsers,
   goals,
+  habitCheckins,
   milestones,
   projectGoals,
   projectMilestones,
   projects,
   roadmaps,
 } from "../db/schema";
-import { toNullableNumber } from "./mappers";
+import { mapHabitCheckinRow, toNullableNumber } from "./mappers";
 import type { DbExecutor } from "./repository-helpers";
 
 export function createDrizzleProgressReaderRepository(
@@ -84,16 +90,75 @@ export function createDrizzleProgressReaderRepository(
         .from(projects)
         .where(and(eq(projects.userId, userId), isNull(projects.deletedAt)));
 
+      const [userRow] = await executor
+        .select({ timezone: appUsers.timezone })
+        .from(appUsers)
+        .where(eq(appUsers.id, userId))
+        .limit(1);
+      const userTimezone = userRow?.timezone ?? null;
+
       const activityRows = await executor
         .select({
           id: activities.id,
           type: activities.type,
           completionState: activities.completionState,
+          habitScheduleRule: activities.habitScheduleRule,
+          habitTimezone: activities.habitTimezone,
+          createdAt: activities.createdAt,
           archivedAt: activities.archivedAt,
           deletedAt: activities.deletedAt,
         })
         .from(activities)
         .where(and(eq(activities.userId, userId), isNull(activities.deletedAt)));
+
+      const habitRows = activityRows.filter((row) => row.type === "habit");
+      const habitActivityIds = habitRows.map((row) => row.id);
+      const checkinRows =
+        habitActivityIds.length === 0
+          ? []
+          : await executor
+              .select()
+              .from(habitCheckins)
+              .where(
+                and(
+                  eq(habitCheckins.userId, userId),
+                  inArray(habitCheckins.activityId, habitActivityIds),
+                  isNull(habitCheckins.deletedAt),
+                ),
+              )
+              .orderBy(asc(habitCheckins.occurrenceDate), asc(habitCheckins.id));
+
+      const checkinsByActivityId = new Map<string, HabitCheckin[]>();
+      for (const row of checkinRows) {
+        const mapped = mapHabitCheckinRow(row);
+        const existing = checkinsByActivityId.get(mapped.activityId);
+        if (existing) {
+          existing.push(mapped);
+        } else {
+          checkinsByActivityId.set(mapped.activityId, [mapped]);
+        }
+      }
+
+      const now = new Date();
+      const habitProgressByActivityId: Record<string, number> = {};
+      for (const habitRow of habitRows) {
+        const summary = evaluateHabitSummary({
+          habit: {
+            id: habitRow.id,
+            type: "habit",
+            habitScheduleRule: habitRow.habitScheduleRule,
+            habitTimezone: habitRow.habitTimezone,
+            createdAt: habitRow.createdAt,
+            deletedAt: habitRow.deletedAt,
+            archivedAt: habitRow.archivedAt,
+            completionState: habitRow.completionState as CompletionState,
+          },
+          checkins: checkinsByActivityId.get(habitRow.id) ?? [],
+          fallbackTimezone: userTimezone,
+          now,
+        });
+        habitProgressByActivityId[habitRow.id] = summary.periodProgress;
+      }
 
       const projectGoalRows = await executor
         .select({
@@ -237,6 +302,7 @@ export function createDrizzleProgressReaderRepository(
           weight: toNullableNumber(row.weight),
           deletedAt: row.deletedAt,
         })),
+        habitProgressByActivityId,
       };
     },
   };

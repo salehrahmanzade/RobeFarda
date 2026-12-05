@@ -11,6 +11,7 @@ import {
   createDrizzleActivityStepRepository,
   createDrizzleNoteRepository,
 } from "./drizzle-execution.repositories";
+import { createDrizzleHabitCheckinRepository } from "./drizzle-habit-checkins.repository";
 import {
   createDrizzleGoalRepository,
   createDrizzleMilestoneRepository,
@@ -34,6 +35,7 @@ export function createDrizzleRepositoryRegistry(
     projects: createDrizzleProjectRepository(executor),
     activities: createDrizzleActivityRepository(executor),
     activitySteps: createDrizzleActivityStepRepository(executor),
+    habitCheckins: createDrizzleHabitCheckinRepository(executor),
     notes: createDrizzleNoteRepository(executor),
     relations: createDrizzleRelationRepository(executor),
     progressReader: createDrizzleProgressReaderRepository(executor),

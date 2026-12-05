@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_HABIT_WINDOW_DAYS,
   RELATION_KINDS,
   WEIGHTED_RELATION_KINDS,
   convertNoteToActivitySchema,
@@ -13,9 +14,13 @@ import {
   createRoadmapSchema,
   createTagSchema,
   createVisionSchema,
+  habitDayStatusSchema,
+  habitOverviewQuerySchema,
   linkRelationSchema,
+  listHabitCheckinsQuerySchema,
   listQuerySchema,
   progressResponseSchema,
+  recordHabitCheckinSchema,
   unlinkRelationSchema,
   updateActivitySchema,
   updateGoalSchema,
@@ -204,5 +209,92 @@ describe("Shared Zod contracts", () => {
       calculatedAt: new Date("2026-12-01T10:00:00Z"),
     });
     expect(progress.progress).toBe(75);
+
+    const checkinInput = recordHabitCheckinSchema.parse({
+      occurrenceDate: "2026-12-01",
+      isCompleted: true,
+      recordedValue: 20,
+      note: "Great session",
+      clientRecordedAt: "2026-12-01T10:00:00Z",
+    });
+    expect(checkinInput.clientRecordedAt).toBeInstanceOf(Date);
+    expect(
+      recordHabitCheckinSchema.safeParse({
+        isCompleted: true,
+        recordedValue: -5,
+      }).success,
+    ).toBe(false);
+
+    expect(listHabitCheckinsQuerySchema.parse({}).includeDeleted).toBe(false);
+    expect(habitOverviewQuerySchema.parse({ days: "21" }).days).toBe(21);
+
+    // Habit day status includes unscheduled
+    expect(habitDayStatusSchema.parse("unscheduled")).toBe("unscheduled");
+    expect(MAX_HABIT_WINDOW_DAYS).toBe(90);
+
+    // recordedValue aligned with PG numeric(12,3)
+    expect(
+      recordHabitCheckinSchema.parse({
+        isCompleted: true,
+        recordedValue: 999999999.999,
+      }).recordedValue,
+    ).toBe(999999999.999);
+    expect(
+      recordHabitCheckinSchema.parse({
+        isCompleted: true,
+        recordedValue: 12.345,
+      }).recordedValue,
+    ).toBe(12.345);
+    expect(
+      recordHabitCheckinSchema.safeParse({
+        isCompleted: true,
+        recordedValue: 1000000000,
+      }).success,
+    ).toBe(false);
+    expect(
+      recordHabitCheckinSchema.safeParse({
+        isCompleted: true,
+        recordedValue: 1.2345,
+      }).success,
+    ).toBe(false);
+
+    // Date window <= 90 days inclusive and fromDate <= toDate
+    expect(
+      listHabitCheckinsQuerySchema.safeParse({
+        fromDate: "2026-09-03",
+        toDate: "2026-12-01",
+      }).success,
+    ).toBe(true); // exactly 90 inclusive days
+    expect(
+      listHabitCheckinsQuerySchema.safeParse({
+        fromDate: "2026-09-02",
+        toDate: "2026-12-01",
+      }).success,
+    ).toBe(false); // 91 days
+    expect(
+      listHabitCheckinsQuerySchema.safeParse({
+        fromDate: "2026-12-05",
+        toDate: "2026-12-01",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      habitOverviewQuerySchema.safeParse({
+        fromDate: "2026-09-03",
+        toDate: "2026-12-01",
+      }).success,
+    ).toBe(true);
+    expect(
+      habitOverviewQuerySchema.safeParse({
+        fromDate: "2026-09-02",
+        toDate: "2026-12-01",
+      }).success,
+    ).toBe(false);
+    expect(
+      habitOverviewQuerySchema.safeParse({
+        fromDate: "2026-12-05",
+        toDate: "2026-12-01",
+      }).success,
+    ).toBe(false);
   });
 });

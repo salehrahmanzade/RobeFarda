@@ -307,10 +307,7 @@ function getActivityScore(
   activity: ProgressActivityNode,
 ): number {
   if (activity.type === "habit") {
-    const custom = graph.habitProgressByActivityId.get(activity.id);
-    if (custom !== undefined) {
-      return custom;
-    }
+    return graph.habitProgressByActivityId.get(activity.id) ?? 0;
   }
   return activity.completionState === "completed" ? 100 : 0;
 }

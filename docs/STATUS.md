@@ -1,7 +1,7 @@
 # LifeOS — Live Engineering Status
 
 **Last Updated:** 2026-12-05
-**Active Phase:** `Phase 1 (1A + 1B) — Complete & Verified` → **Next:** `Phase 2 — Execution & Planning`
+**Active Phase:** `Phase 2 (Slice 1: Habit Check-in) — Complete & Verified` → **Next:** `Phase 2 (Slice 2: Recurrence Engine)`
 **Target Database Footprint:** `36` core tables + `2` account tables → `44` with Phase 4 AI Extension
 
 ## Architecture and account hardening
@@ -9,7 +9,7 @@
 - Migration `0001_accounts` adds credential hashes, sessions and auth attempt counters. Web registration, sign-in, sign-out and profile editing use the account API. The test user header has no authority outside test mode. Existing personal records keep their owner ID and are adopted locally via `auth:adopt-personal`.
 - Goals and Projects batch their relation reads. Goal creation with its initial links rolls back as one unit. Progress lists index each snapshot once. Today fetches day and open subsets and loads inactive records on demand. Workspace date uses the profile timezone.
 - Sorted lists accept `cursor` plus `cursorId` for stable pagination across equal ranks. Existing change-log writers serialize cursor allocation by user until commit. Sync bootstrap, retention and field-group reconciliation still require Phase 5 work.
-- Open work includes Habit check-ins and old Habit completion data, query plans on longitudinal data, scoping Progress snapshots by root, dedicated native credentials and production account recovery and email verification. See [ADR-006](adr/ADR-006-account-boundary-and-client-growth.md).
+- Open work includes `habit_target_versions` (`EXCLUDE USING gist` UI/use cases), query plans on longitudinal data, scoping Progress snapshots by root, dedicated native credentials and production account recovery and email verification. See [ADR-006](adr/ADR-006-account-boundary-and-client-growth.md).
 
 ---
 
@@ -49,13 +49,26 @@
 
 ---
 
-## 4. Exact Next Step & Roadmap Milestones
+## 4. Phase 2 — Vertical Slice 1: Habit Check-in (Complete & Verified)
 
-- **Phase 1 (1A + 1B) Sign-Off:** **100% Complete & Verified** — Foundation, 36-table PostgreSQL schema, Pure Domain & `ProgressEngine v1`, Application `UnitOfWork` + `change_log`, Drizzle repositories, 52 `/api/v1/*` routes, and all 5 Forest RTL Workspace screens verified end-to-end.
-- **Immediate Next Step (`Phase 2 — Execution & Planning`):**
-  1. Enhance `Today` execution view with Habits Check-in (`habit_checkins` Completed/Missed, automatic end-of-day Missed calculation, Backfill with separated `occurrence_date` / `recorded_at`) and versioned `habit_target_versions`.
-  2. Implement `Recurrence` engine (`recurring_activity_groups` for `task`/`todo` with deterministic `occurrence_key`, `is_detached`, `overridden_fields`, Jalali/Gregorian `clamp_last_day` vs `skip`), Daily/Weekly Planner timeline, and `TimeBlock` / `TimeEntry` Forest Focus Timer.
-- **Phase 2 — Execution & Planning:** `Today` (`Tasks`/`Todos`/`Habits`), `activity_steps`, `Habit Check-in` (auto-Missed + Backfill), `Recurrence` engine (`task`/`todo`, `is_detached`), Planner, `TimeBlock`, `TimeEntry` Forest timer.
+| Deliverable / Gate | Status | Verified Details |
+|---|---|---|
+| **DB Inspection & Legacy Policy** | **Done** | Verified `lifeos` had `0` pre-existing `habit` rows (`habits_in_lifeos: []`, `checkins: 0`). Enforced persistent-Habit invariant (`activities.completion_state = 'completed'` rejected for `habit` with `422 INVALID_LIFECYCLE_TRANSITION`; `ProgressEngine` reads `habitProgressByActivityId` strictly from `habit_checkins`, defaulting legacy rows without check-ins to `0`) |
+| **Domain, Contracts & Use Cases** | **Done** | `src/domain/policies/habit-checkin.ts` (`habit_timezone` day boundaries, `completed \| missed \| pending \| future \| unscheduled`, shared `isHabitScheduledOnDate`/`isHabitExpectedOnDate` rule across history/streaks/30-day rolling `periodProgress` ignoring off-days and pre-creation dates, Backfill `occurrence_date <= todayIso` vs server `recorded_at`, `numeric(12,3)` validation, and identity and revision checks returning `409 REVISION_CONFLICT` for stale edits after deletion or replacement), `src/shared/contracts/activities.ts` (90-day history response limit and exact `numeric(12,3)` validation), `src/application/use-cases/activities/habit-checkins.ts` (`recordHabitCheckin`, `listHabitCheckins`, `deleteHabitCheckin`, `restoreHabitCheckin`, batch `listHabitsOverview`) |
+| **Drizzle Repo, ProgressReader & API** | **Done** | `drizzle-habit-checkins.repository.ts`, `drizzle-progress-reader.repository.ts` (`habitProgressByActivityId` computed from `habit_checkins` with `habitScheduleRule` + `createdAt`), `src/shared/api/client.ts`, and `4` `/api/v1` routes (`/api/v1/activities/[id]/checkins`, `/checkins/[checkinId]`, `/checkins/[checkinId]/restore`, `/api/v1/habits/overview`) |
+| **Direct Mode Habit UI** | **Done** | `src/components/features/today/habit-checkin-panel.tsx`, `habit-backfill-form.ts`, `today-helpers.ts` (`resolveHabitTodayMutationTarget` + focus/visibility/rollover refresh preventing stale cross-midnight mutations or yesterday deletion across `today-workspace.tsx`, `today-activity-card.tsx`, `goal-inspector.tsx`, `project-inspector.tsx`), unified strip + `<Input type="date" />` Backfill state synchronization, daily/weekly `habitScheduleRule` selector, and `habitTimezone` selector |
+| **Verification (`typecheck`, `lint`, `test`, `build`)** | **Passed (Exit 0)** | `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors), `pnpm test` (**`20/20` files, `135/135` tests passed, `0` skipped** — including unit, timezone/Backfill UI helper, Drizzle PG integration, and API Route Handler integration tests), `pnpm build` (exit `0`), `0` physical CSS / `any` |
+
+---
+
+Today actions send the expected local date. The server rejects delayed writes or deletes that cross the habit's midnight. Historical edits use an explicit date and the observed check-in ID and revision. Check-in history responses cover at most 90 calendar days, and the Backfill form can load an older date directly. Lifetime streaks still read active historical check-ins internally.
+
+## 5. Exact Next Step & Roadmap Milestones
+
+- **Phase 2 Slice 1 (Habit Check-in):** **100% Complete & Verified** — Next slice is **Recurrence Engine** (do not merge with Planner/TimeBlock/Focus Timer).
+- **Immediate Next Step (`Phase 2 — Slice 2: Recurrence Engine`):**
+  1. Implement `recurring_activity_groups` + `recurrence_rule_versions` (`task`/`todo` only, Jalali & Gregorian calendars, `clamp_last_day` vs `skip`, deterministic `occurrence_key` without `rule_version`, `is_detached` + `overridden_fields` for `Only this occurrence` / `This and following` / `Stop Group`).
+- **Remaining Phase 2 Slices:** Daily/Weekly Planner & `TimeBlock` timeline; `TimeEntry` & Forest Focus Timer; `habit_target_versions` management UI.
 - **Phase 3 — Progress & Living World v1:** Progress Landscape & Domain Graph v1 (road, stations, milestone flags, green growth visualization backed by `ProgressEngine`).
 - **Phase 4 — AI Brain MVP:** `+6` AI tables (`44` including account tables), Gemini/OpenAI adapters, AES-256-GCM secrets, Index-first Context, Single-flight queue, SSE streaming, Proposals + Ghost Preview + Audit Undo.
 - **Phase 5 — Offline Sync, Multi-Client & Integrations:** `Outbox` + `Push/Pull` (`change_log.seq`) + Field-Group LWW on Web (`Dexie`), Android (`Capacitor`), Windows (`Electron` MIT), Browser Extension (`MV3 Cleanroom WXT`), Google Calendar OAuth 2.0.

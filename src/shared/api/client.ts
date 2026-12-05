@@ -16,9 +16,14 @@ import type {
   CreateVisionInput,
   GoalDto,
   GoalQuery,
+  HabitCheckinDto,
+  HabitDaySummaryDto,
+  HabitOverviewDto,
+  HabitOverviewQueryInput,
   LifeAreaDto,
   LifeAreaQuery,
   LinkRelationInput,
+  ListHabitCheckinsQueryInput,
   MilestoneDto,
   MilestoneQuery,
   NoteDto,
@@ -26,9 +31,11 @@ import type {
   ProgressResponse,
   ProjectDto,
   ProjectQuery,
+  RecordHabitCheckinInput,
   RelationKindDto,
   RelationLinkDto,
   RevisionActionInput,
+  DeleteHabitCheckinInput,
   RoadmapDto,
   RoadmapQuery,
   TagDto,
@@ -85,8 +92,21 @@ export type ProjectWithProgressRecord = ProjectRecord & {
 };
 export type ActivityRecord = JsonSerialized<ActivityDto>;
 export type ActivityStepRecord = JsonSerialized<ActivityStepDto>;
+export type HabitCheckinRecord = JsonSerialized<HabitCheckinDto>;
+export type HabitDaySummaryRecord = JsonSerialized<HabitDaySummaryDto>;
+export type HabitOverviewRecord = JsonSerialized<HabitOverviewDto>;
 export type NoteRecord = JsonSerialized<NoteDto>;
 export type RelationLinkRecord = JsonSerialized<RelationLinkDto>;
+
+export interface RecordHabitCheckinResult {
+  readonly checkin: HabitCheckinRecord;
+  readonly overview: HabitOverviewRecord;
+}
+
+export interface HabitCheckinsListResult {
+  readonly checkins: readonly HabitCheckinRecord[];
+  readonly overview: HabitOverviewRecord;
+}
 
 export interface ConvertActivityTypeRecord {
   readonly previousActivity: ActivityRecord;
@@ -558,6 +578,68 @@ export function createApiClient(config: ApiClientConfig = {}) {
             options,
           }),
       },
+
+      checkins: {
+        list: (
+          activityId: string,
+          query?: ListHabitCheckinsQueryInput,
+          options?: ApiRequestOptions,
+        ) =>
+          request<HabitCheckinsListResult>({
+            method: "GET",
+            path: `/activities/${encodeURIComponent(activityId)}/checkins`,
+            query,
+            options,
+          }),
+        record: (
+          activityId: string,
+          input: RecordHabitCheckinInput,
+          options?: ApiRequestOptions,
+        ) =>
+          request<RecordHabitCheckinResult>({
+            method: "POST",
+            path: `/activities/${encodeURIComponent(activityId)}/checkins`,
+            body: input,
+            options,
+          }),
+        delete: (
+          activityId: string,
+          checkinId: string,
+          input?: DeleteHabitCheckinInput,
+          options?: ApiRequestOptions,
+        ) =>
+          request<HabitCheckinRecord>({
+            method: "DELETE",
+            path: `/activities/${encodeURIComponent(activityId)}/checkins/${encodeURIComponent(checkinId)}`,
+            body: input,
+            options,
+          }),
+        restore: (
+          activityId: string,
+          checkinId: string,
+          input?: RevisionActionInput,
+          options?: ApiRequestOptions,
+        ) =>
+          request<HabitCheckinRecord>({
+            method: "POST",
+            path: `/activities/${encodeURIComponent(activityId)}/checkins/${encodeURIComponent(checkinId)}/restore`,
+            body: input,
+            options,
+          }),
+      },
+    },
+
+    habits: {
+      overview: (
+        query?: HabitOverviewQueryInput,
+        options?: ApiRequestOptions,
+      ) =>
+        request<HabitOverviewRecord[]>({
+          method: "GET",
+          path: "/habits/overview",
+          query,
+          options,
+        }),
     },
 
     notes: {

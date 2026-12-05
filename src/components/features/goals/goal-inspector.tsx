@@ -17,6 +17,7 @@ import { apiClient } from "@/components/lib/api-client";
 import type {
   ActivityRecord,
   GoalWithProgressRecord,
+  HabitOverviewRecord,
   LifeAreaRecord,
   MilestoneWithProgressRecord,
   ProjectWithProgressRecord,
@@ -47,6 +48,7 @@ import {
 } from "@/components/ui";
 import { inputDir } from "@/shared/date-time";
 import { cn } from "@/shared/utils/cn";
+import { resolveHabitTodayMutationTarget } from "@/components/features/today/today-helpers";
 import {
   formatNumberFa,
   formatPercentFa,
@@ -62,6 +64,43 @@ import {
 
 const NONE_SENTINEL = "__none__";
 
+async function toggleLinkedActivityCompletion(
+  activity: ActivityRecord,
+  habitOverview: HabitOverviewRecord | undefined,
+): Promise<"habit_recorded" | "habit_cleared" | "activity_updated"> {
+  if (activity.type === "habit") {
+    const target = resolveHabitTodayMutationTarget(activity, habitOverview);
+    if (
+      target.existingTodayCheckin !== null &&
+      target.liveTodayStatus === "completed"
+    ) {
+      await apiClient.activities.checkins.delete(
+        activity.id,
+        target.existingTodayCheckin.id,
+        { baseServerRevision: target.existingTodayCheckin.serverRevision, expectedTodayDate: target.liveTodayIso },
+      );
+      return "habit_cleared";
+    }
+    await apiClient.activities.checkins.record(activity.id, {
+      expectedTodayDate: target.liveTodayIso,
+      isCompleted: true,
+      clientRecordedAt: new Date().toISOString(),
+      ...(target.existingTodayCheckin !== null
+        ? { expectedCheckinId: target.existingTodayCheckin.id, baseServerRevision: target.existingTodayCheckin.serverRevision }
+        : {}),
+    });
+    return "habit_recorded";
+  }
+
+  const nextState =
+    activity.completionState === "completed" ? "open" : "completed";
+  await apiClient.activities.update(activity.id, {
+    completionState: nextState,
+    baseServerRevision: activity.serverRevision,
+  });
+  return "activity_updated";
+}
+
 interface GoalInspectorPanelProps {
   readonly goal: GoalWithProgressRecord;
   readonly relations: GoalEntityRelations;
@@ -69,6 +108,7 @@ interface GoalInspectorPanelProps {
   readonly visions: readonly VisionRecord[];
   readonly projects: readonly ProjectWithProgressRecord[];
   readonly activities: readonly ActivityRecord[];
+  readonly habitOverviewById?: Readonly<Record<string, HabitOverviewRecord>>;
   readonly onRefresh: (focusGoalId?: string) => Promise<void>;
 }
 
@@ -79,6 +119,7 @@ export function GoalInspectorPanel({
   visions,
   projects,
   activities,
+  habitOverviewById,
   onRefresh,
 }: GoalInspectorPanelProps) {
   const { toast } = useToast();
@@ -349,15 +390,18 @@ export function GoalInspectorPanel({
   }
 
   async function handleToggleActivityCompletion(activity: ActivityRecord) {
-    const nextState =
-      activity.completionState === "completed" ? "open" : "completed";
     setBusyKey(`toggle-act:${activity.id}`);
     try {
-      await apiClient.activities.update(activity.id, {
-        completionState: nextState,
-        baseServerRevision: activity.serverRevision,
-      });
+      const outcome = await toggleLinkedActivityCompletion(
+        activity,
+        habitOverviewById?.[activity.id],
+      );
       await onRefresh(goal.id);
+      if (outcome === "habit_recorded") {
+        toast({ variant: "success", title: "چک‌این امروز عادت ثبت شد" });
+      } else if (outcome === "habit_cleared") {
+        toast({ variant: "info", title: "ثبت امروز عادت پاک شد" });
+      }
     } catch (err) {
       const msg = getGoalsApiErrorMessage(err);
       toast({ variant: "error", title: msg.title, description: msg.description });
@@ -767,7 +811,16 @@ export function GoalInspectorPanel({
                 {relations.activityLinks.map((link: RelationLinkRecord) => {
                   const activity = activitiesById.get(link.sourceId);
                   if (!activity) return null;
-                  const isDone = activity.completionState === "completed";
+                  const isHabit = activity.type === "habit";
+                  const habitOverview = isHabit
+                    ? habitOverviewById?.[activity.id]
+                    : undefined;
+                  const habitTarget = isHabit
+                    ? resolveHabitTodayMutationTarget(activity, habitOverview)
+                    : null;
+                  const isDone = isHabit
+                    ? habitTarget?.liveTodayStatus === "completed"
+                    : activity.completionState === "completed";
                   return (
                     <div
                       key={`${link.sourceId}:${link.targetId}`}
@@ -781,16 +834,28 @@ export function GoalInspectorPanel({
                           onCheckedChange={() =>
                             handleToggleActivityCompletion(activity)
                           }
-                          aria-label={`تغییر وضعیت ${activity.title}`}
+                          aria-label={
+                            isHabit
+                              ? `ثبت امروز عادت ${activity.title}`
+                              : `تغییر وضعیت ${activity.title}`
+                          }
                         />
                         <span
                           className={cn(
                             "truncate text-[var(--text-primary)]",
-                            isDone && "line-through opacity-65",
+                            !isHabit && isDone && "line-through opacity-65",
                           )}
                         >
                           {activity.title}
                         </span>
+                        {isHabit ? (
+                          <Badge variant="lavender" className="text-[10px]">
+                            عادت
+                            {habitOverview
+                              ? ` · ${formatPercentFa(habitOverview.periodProgress)}`
+                              : ""}
+                          </Badge>
+                        ) : null}
                         {link.weight !== null ? (
                           <Badge variant="sun" className="tabular-nums text-[10px]">
                             وزن {formatNumberFa(link.weight)}
@@ -1289,6 +1354,7 @@ interface MilestoneInspectorPanelProps {
   readonly relations: MilestoneEntityRelations;
   readonly projects: readonly ProjectWithProgressRecord[];
   readonly activities: readonly ActivityRecord[];
+  readonly habitOverviewById?: Readonly<Record<string, HabitOverviewRecord>>;
   readonly onRefresh: (focusGoalId?: string) => Promise<void>;
 }
 
@@ -1298,6 +1364,7 @@ export function MilestoneInspectorPanel({
   relations,
   projects,
   activities,
+  habitOverviewById,
   onRefresh,
 }: MilestoneInspectorPanelProps) {
   const { toast } = useToast();
@@ -1520,15 +1587,18 @@ export function MilestoneInspectorPanel({
   }
 
   async function handleToggleActivityCompletion(activity: ActivityRecord) {
-    const nextState =
-      activity.completionState === "completed" ? "open" : "completed";
     setBusyKey(`toggle-act:${activity.id}`);
     try {
-      await apiClient.activities.update(activity.id, {
-        completionState: nextState,
-        baseServerRevision: activity.serverRevision,
-      });
+      const outcome = await toggleLinkedActivityCompletion(
+        activity,
+        habitOverviewById?.[activity.id],
+      );
       await onRefresh(goalId);
+      if (outcome === "habit_recorded") {
+        toast({ variant: "success", title: "چک‌این امروز عادت ثبت شد" });
+      } else if (outcome === "habit_cleared") {
+        toast({ variant: "info", title: "ثبت امروز عادت پاک شد" });
+      }
     } catch (err) {
       const msg = getGoalsApiErrorMessage(err);
       toast({ variant: "error", title: msg.title, description: msg.description });
@@ -1848,7 +1918,16 @@ export function MilestoneInspectorPanel({
             {relations.activityLinks.map((link) => {
               const activity = activitiesById.get(link.sourceId);
               if (!activity) return null;
-              const isDone = activity.completionState === "completed";
+              const isHabit = activity.type === "habit";
+              const habitOverview = isHabit
+                ? habitOverviewById?.[activity.id]
+                : undefined;
+              const habitTarget = isHabit
+                ? resolveHabitTodayMutationTarget(activity, habitOverview)
+                : null;
+              const isDone = isHabit
+                ? habitTarget?.liveTodayStatus === "completed"
+                : activity.completionState === "completed";
               return (
                 <div
                   key={`${link.sourceId}:${link.targetId}`}
@@ -1862,16 +1941,28 @@ export function MilestoneInspectorPanel({
                       onCheckedChange={() =>
                         handleToggleActivityCompletion(activity)
                       }
-                      aria-label={`تغییر وضعیت ${activity.title}`}
+                      aria-label={
+                        isHabit
+                          ? `ثبت امروز عادت ${activity.title}`
+                          : `تغییر وضعیت ${activity.title}`
+                      }
                     />
                     <span
                       className={cn(
                         "truncate text-[var(--text-primary)]",
-                        isDone && "line-through opacity-65",
+                        !isHabit && isDone && "line-through opacity-65",
                       )}
                     >
                       {activity.title}
                     </span>
+                    {isHabit ? (
+                      <Badge variant="lavender" className="text-[10px]">
+                        عادت
+                        {habitOverview
+                          ? ` · ${formatPercentFa(habitOverview.periodProgress)}`
+                          : ""}
+                      </Badge>
+                    ) : null}
                   </div>
                   <Button
                     variant="ghost"

@@ -6,6 +6,7 @@ import type {
   DomainRelationKind,
   Goal,
   GoalStatus,
+  HabitCheckin,
   HabitMeasurement,
   LifeArea,
   Milestone,
@@ -488,6 +489,59 @@ export interface ActivityStepRepository {
   ): Promise<ActivityStep>;
 }
 
+// HabitCheckin (no archived_at column)
+export interface HabitCheckinListQuery extends FindByIdOptions {
+  readonly fromDate?: string;
+  readonly toDate?: string;
+}
+
+export interface HabitCheckinUpdatePatch extends RevisionMutationParams {
+  readonly isCompleted?: boolean;
+  readonly recordedValue?: number | null;
+  readonly note?: string | null;
+  readonly recordedAt?: Date;
+  readonly clientRecordedAt?: Date | null;
+}
+
+export interface HabitCheckinRepository {
+  findActiveByActivityAndDate(
+    userId: string,
+    activityId: string,
+    occurrenceDate: string,
+  ): Promise<HabitCheckin | null>;
+  findById(
+    userId: string,
+    id: string,
+    options?: FindByIdOptions,
+  ): Promise<HabitCheckin | null>;
+  listByActivity(
+    userId: string,
+    activityId: string,
+    query?: HabitCheckinListQuery,
+  ): Promise<readonly HabitCheckin[]>;
+  listActiveForActivities(
+    userId: string,
+    activityIds: readonly string[],
+    query?: Pick<HabitCheckinListQuery, "fromDate" | "toDate">,
+  ): Promise<readonly HabitCheckin[]>;
+  create(entity: HabitCheckin): Promise<HabitCheckin>;
+  update(
+    userId: string,
+    id: string,
+    patch: HabitCheckinUpdatePatch,
+  ): Promise<HabitCheckin>;
+  softDelete(
+    userId: string,
+    id: string,
+    params: SoftDeleteMutationParams,
+  ): Promise<HabitCheckin>;
+  restore(
+    userId: string,
+    id: string,
+    params: RevisionMutationParams,
+  ): Promise<HabitCheckin>;
+}
+
 // Note
 export interface NoteListQuery extends ListOptions {
   readonly noteKind?: NoteKind;
@@ -593,6 +647,8 @@ export interface RepositoryRegistry {
   readonly projects: ProjectRepository;
   readonly activities: ActivityRepository;
   readonly activitySteps: ActivityStepRepository;
+  // Optional during Wave 1 until Wave 2 DrizzleUnitOfWork wires createDrizzleHabitCheckinRepository.
+  readonly habitCheckins?: HabitCheckinRepository;
   readonly notes: NoteRepository;
   readonly relations: RelationRepository;
   readonly progressReader: ProgressReaderRepository;

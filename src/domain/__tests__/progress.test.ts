@@ -373,4 +373,72 @@ describe("ProgressEngine v1", () => {
       ProgressEngine.calculateEntityProgress({}, "goal", "missing-id", now),
     ).toThrow(NotFoundError);
   });
+
+  it("scores habits strictly from habitProgressByActivityId and never falls back to legacy completionState='completed'", () => {
+    const project = createProjectEntity({
+      id: "proj-habit",
+      userId: USER_ID,
+      title: "Habit Progress Project",
+      progressMode: "automatic",
+      now,
+    });
+
+    const baseHabit = createActivityEntity({
+      id: "habit-legacy",
+      userId: USER_ID,
+      type: "habit",
+      title: "Legacy Completed Habit",
+      now,
+    });
+
+    const legacyCompletedHabit = {
+      ...baseHabit,
+      completionState: "completed" as const,
+    };
+
+    const secondHabit = createActivityEntity({
+      id: "habit-active",
+      userId: USER_ID,
+      type: "habit",
+      title: "Active Habit",
+      now,
+    });
+
+    // Without habitProgressByActivityId, legacy habit with completionState='completed' MUST score 0
+    const zeroResult = calculateProjectProgress(
+      {
+        projects: [project],
+        activities: [legacyCompletedHabit],
+        activityProjects: [
+          { activityId: legacyCompletedHabit.id, projectId: project.id },
+        ],
+      },
+      project.id,
+      now,
+    );
+    expect(zeroResult.progress).toBe(0);
+    expect(zeroResult.completedCount).toBe(0);
+    expect(zeroResult.totalCount).toBe(1);
+
+    // With habitProgressByActivityId populated, uses those exact scores (100 and 50 -> avg 75)
+    const populatedResult = calculateProjectProgress(
+      {
+        projects: [project],
+        activities: [legacyCompletedHabit, secondHabit],
+        activityProjects: [
+          { activityId: legacyCompletedHabit.id, projectId: project.id },
+          { activityId: secondHabit.id, projectId: project.id },
+        ],
+        habitProgressByActivityId: new Map([
+          [legacyCompletedHabit.id, 50],
+          [secondHabit.id, 100],
+        ]),
+      },
+      project.id,
+      now,
+    );
+    expect(populatedResult.progress).toBe(75);
+    expect(populatedResult.completedCount).toBe(1);
+    expect(populatedResult.totalCount).toBe(2);
+  });
 });

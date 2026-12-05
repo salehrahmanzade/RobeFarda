@@ -1,4 +1,4 @@
-import { isValidIanaTimeZone } from "../../shared/date-time";
+import { isValidIanaTimeZone, isValidIsoDate } from "../../shared/date-time";
 import { DEFAULT_SORT_KEY } from "../../shared/sort-key";
 import { InvariantViolationError, ValidationError } from "../errors";
 
@@ -163,6 +163,21 @@ export function assertHabitHasNoRecurringGroup(
   }
 }
 
+export function assertHabitCompletionStateAllowed(
+  type: ActivityType,
+  completionState: CompletionState,
+): void {
+  if (type === "habit" && completionState === "completed") {
+    throw new InvariantViolationError(
+      "Habit activities cannot have completionState 'completed'; daily completion belongs in habit_checkins",
+      {
+        code: "INVALID_LIFECYCLE_TRANSITION",
+        details: { type, completionState },
+      },
+    );
+  }
+}
+
 export function assertActivityPriority(priority: number): void {
   if (!Number.isInteger(priority) || priority < 0 || priority > 3) {
     throw new ValidationError("Activity priority must be an integer between 0 and 3", {
@@ -240,6 +255,7 @@ export function createActivityEntity(params: CreateActivityEntityParams): Activi
   }
 
   const completionState: CompletionState = params.completionState ?? "open";
+  assertHabitCompletionStateAllowed(type, completionState);
   const completedAt =
     params.completedAt !== undefined
       ? params.completedAt
@@ -314,6 +330,57 @@ export function createActivityStepEntity(
     createdAt: params.now,
     updatedAt: params.now,
     clientModifiedAt: params.clientModifiedAt ?? null,
+    serverRevision: 1,
+  };
+}
+
+export interface CreateHabitCheckinEntityParams {
+  readonly id: string;
+  readonly userId: string;
+  readonly activityId: string;
+  readonly occurrenceDate: string;
+  readonly isCompleted: boolean;
+  readonly recordedValue?: number | null;
+  readonly note?: string | null;
+  readonly recordedAt?: Date;
+  readonly clientRecordedAt?: Date | null;
+  readonly now: Date;
+}
+
+export function createHabitCheckinEntity(
+  params: CreateHabitCheckinEntityParams,
+): HabitCheckin {
+  if (!isValidIsoDate(params.occurrenceDate)) {
+    throw new ValidationError("occurrenceDate must be a valid YYYY-MM-DD date", {
+      details: { field: "occurrenceDate", occurrenceDate: params.occurrenceDate },
+    });
+  }
+
+  if (
+    params.recordedValue !== null &&
+    params.recordedValue !== undefined &&
+    (!Number.isFinite(params.recordedValue) || params.recordedValue < 0)
+  ) {
+    throw new ValidationError(
+      "recordedValue must be a finite non-negative number",
+      {
+        details: { field: "recordedValue", recordedValue: params.recordedValue },
+      },
+    );
+  }
+
+  return {
+    id: params.id,
+    userId: params.userId,
+    activityId: params.activityId,
+    occurrenceDate: params.occurrenceDate,
+    isCompleted: params.isCompleted,
+    recordedValue: params.recordedValue ?? null,
+    note: params.note ?? null,
+    recordedAt: params.recordedAt ?? params.now,
+    clientRecordedAt: params.clientRecordedAt ?? null,
+    deletedAt: null,
+    updatedAt: params.now,
     serverRevision: 1,
   };
 }

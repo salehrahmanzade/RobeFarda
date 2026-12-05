@@ -2,6 +2,7 @@ import { ApiClientError } from "@/components/lib/api-client";
 import type {
   ActivityRecord,
   GoalWithProgressRecord,
+  HabitOverviewRecord,
   LifeAreaRecord,
   MilestoneWithProgressRecord,
   ProjectWithProgressRecord,
@@ -48,6 +49,7 @@ export interface GoalsWorkspaceData {
   readonly lifeAreas: readonly LifeAreaRecord[];
   readonly projects: readonly ProjectWithProgressRecord[];
   readonly activities: readonly ActivityRecord[];
+  readonly habitOverviewById: Readonly<Record<string, HabitOverviewRecord>>;
 }
 
 export const GOAL_STATUS_LABELS: Readonly<Record<GoalStatusDto, string>> = {
@@ -168,6 +170,22 @@ export function getGoalsApiErrorMessage(err: unknown): {
           title: "تغییر هم‌زمان تشخیص داده شد",
           description:
             "اطلاعات این مورد به‌تازگی تغییر کرده است. فهرست بازخوانی شد؛ لطفاً دوباره تلاش کنید.",
+        };
+      case "INVALID_LIFECYCLE_TRANSITION":
+        return {
+          title: "تغییر وضعیت مجاز نیست",
+          description:
+            "وضعیت عادت از طریق چک‌این روزانه ثبت می‌شود و تغییر مستقیم به «تکمیل‌شده» مجاز نیست.",
+        };
+      case "FUTURE_CHECKIN_NOT_ALLOWED":
+        return {
+          title: "ثبت برای تاریخ آینده مجاز نیست",
+          description: "ثبت چک‌این فقط تا تاریخ امروز مجاز است.",
+        };
+      case "DUPLICATE_CHECKIN":
+        return {
+          title: "ثبت تکراری",
+          description: "برای این عادت در این تاریخ از قبل ثبت فعال وجود دارد.",
         };
       case "VALIDATION_ERROR":
         return {

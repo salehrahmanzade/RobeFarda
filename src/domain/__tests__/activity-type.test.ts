@@ -73,9 +73,34 @@ describe("Activity type immutability & controlled conversion", () => {
     expect(converted.generatedByRuleVersion).toBeNull();
     expect(converted.isDetached).toBe(false);
     expect(converted.overriddenFields).toEqual([]);
+    expect(converted.completionState).toBe("open");
+    expect(converted.completedAt).toBeNull();
     expect(converted.serverRevision).toBe(1);
     expect(converted.createdAt).toBe(t1);
     expect(converted.updatedAt).toBe(t1);
+  });
+
+  it("resets completionState='open' and completedAt=null when converting a completed task to a habit", () => {
+    const completedTask = createActivityEntity({
+      id: "act-done-task",
+      userId: "user-1",
+      type: "task",
+      title: "Meditate",
+      completionState: "completed",
+      completedAt: t0,
+      now: t0,
+    });
+
+    const converted = buildConvertedActivityDraft(
+      completedTask,
+      "habit",
+      "act-habit-3",
+      t1,
+    );
+
+    expect(converted.type).toBe("habit");
+    expect(converted.completionState).toBe("open");
+    expect(converted.completedAt).toBeNull();
   });
 
   it("clears incompatible habit-only fields when converting away from habit", () => {

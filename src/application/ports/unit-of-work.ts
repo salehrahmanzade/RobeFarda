@@ -11,6 +11,7 @@ export type CoreEntityType =
   | "project"
   | "activity"
   | "activity_step"
+  | "habit_checkin"
   | "note";
 
 export type ChangeLogEntityType =

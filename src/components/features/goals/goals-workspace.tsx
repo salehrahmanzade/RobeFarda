@@ -5,6 +5,7 @@ import { Eye, RefreshCw, Sparkles, Target } from "lucide-react";
 import { useInspector, WorkspacePageHeader } from "@/components/layout";
 import { apiClient } from "@/components/lib/api-client";
 import type {
+  HabitOverviewRecord,
   LifeAreaRecord,
   MilestoneWithProgressRecord,
   RoadmapWithProgressRecord,
@@ -62,6 +63,7 @@ async function fetchGoalsSnapshot() {
     lifeAreas,
     projects,
     activities,
+    habitOverviews,
   ] = await Promise.all([
     apiClient.goals.list({ includeArchived: true, includeDeleted: true }),
     apiClient.roadmaps.list({
@@ -88,7 +90,13 @@ async function fetchGoalsSnapshot() {
       includeArchived: false,
       includeDeleted: false,
     }),
+    apiClient.habits.overview({ days: 14 }),
   ]);
+
+  const habitOverviewById: Record<string, HabitOverviewRecord> = {};
+  for (const overview of habitOverviews) {
+    habitOverviewById[overview.habit.id] = overview;
+  }
 
   const ids = goals.map((goal) => goal.id);
   const [lifeAreaLinks, visionLinks] = await Promise.all([
@@ -112,6 +120,7 @@ async function fetchGoalsSnapshot() {
       lifeAreas,
       projects,
       activities,
+      habitOverviewById,
     } satisfies GoalsWorkspaceData,
     metaEntries,
   };
@@ -134,6 +143,7 @@ export function GoalsWorkspace() {
     lifeAreas: [],
     projects: [],
     activities: [],
+    habitOverviewById: {},
   });
   const [goalRelationsById, setGoalRelationsById] = React.useState<
     Readonly<Record<string, GoalEntityRelations>>
@@ -384,6 +394,7 @@ export function GoalsWorkspace() {
               visions={data.visions}
               projects={data.projects}
               activities={data.activities}
+              habitOverviewById={data.habitOverviewById}
               onRefresh={refreshAll}
             />
           ),
@@ -441,6 +452,7 @@ export function GoalsWorkspace() {
             }
             projects={data.projects}
             activities={data.activities}
+            habitOverviewById={data.habitOverviewById}
             onRefresh={refreshAll}
           />
         ),
@@ -449,6 +461,7 @@ export function GoalsWorkspace() {
     [
       data.activities,
       data.goals,
+      data.habitOverviewById,
       data.lifeAreas,
       data.milestones,
       data.projects,

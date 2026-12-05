@@ -24,6 +24,7 @@ import {
   type ActivityRecord,
   type ActivityStepRecord,
   type GoalWithProgressRecord,
+  type HabitOverviewRecord,
   type LifeAreaRecord,
   type MilestoneWithProgressRecord,
   type ProjectWithProgressRecord,
@@ -54,6 +55,7 @@ import type {
 } from "@/shared/contracts";
 import { inputDir } from "@/shared/date-time";
 import { cn } from "@/shared/utils/cn";
+import { HabitCheckinPanel } from "./habit-checkin-panel";
 import {
   ACTIVITY_TYPE_META,
   COMPLETION_STATE_LABELS,
@@ -231,12 +233,14 @@ function ActivityTextDraftForm({
 export interface TodayActivityInspectorProps {
   readonly activity: ActivityRecord;
   readonly todayIso: string | null;
+  readonly habitOverview: HabitOverviewRecord | null;
   readonly catalog: RelationCatalog;
   readonly isMutating: boolean;
   readonly onUpdateActivity: (
     activity: ActivityRecord,
     patch: Omit<UpdateActivityInput, "baseServerRevision">,
   ) => Promise<void>;
+  readonly onHabitOverviewChange: (overview: HabitOverviewRecord) => void;
   readonly onConvertType: (
     activity: ActivityRecord,
     targetType: ActivityTypeDto,
@@ -250,9 +254,11 @@ export interface TodayActivityInspectorProps {
 export function TodayActivityInspector({
   activity,
   todayIso,
+  habitOverview,
   catalog,
   isMutating,
   onUpdateActivity,
+  onHabitOverviewChange,
   onConvertType,
   onArchiveToggle,
   onSoftDelete,
@@ -551,8 +557,26 @@ export function TodayActivityInspector({
     (type) => type !== activity.type,
   );
 
+  const isHabit = activity.type === "habit";
+  const isLegacyCompletedHabit =
+    isHabit && activity.completionState === "completed";
+
   return (
     <div className="space-y-5 text-start">
+      {isHabit ? (
+        <>
+          <HabitCheckinPanel
+            activity={activity}
+            overview={habitOverview}
+            isMutating={isMutating}
+            onUpdateActivity={onUpdateActivity}
+            onOverviewChange={onHabitOverviewChange}
+            onNeedRefresh={onNeedRefresh}
+          />
+          <Separator />
+        </>
+      ) : null}
+
       {/* Text Properties (Title + Description) */}
       <ActivityTextDraftForm
         key={`${activity.id}-${activity.serverRevision}-${activity.title}-${activity.description ?? ""}`}
@@ -563,14 +587,38 @@ export function TodayActivityInspector({
 
       <Separator />
 
+      {isLegacyCompletedHabit ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--pill-sand-bg)]/60 p-3 text-xs text-[var(--pill-sand-text)]">
+          <span>
+            این عادت از نسخه قبلی در وضعیت «تکمیل‌شده» ثبت شده است. عادت‌ها
+            همیشه فعال می‌مانند و انجام روزانه در چک‌این ثبت می‌شود.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isMutating || isDeleted}
+            onClick={() =>
+              void onUpdateActivity(activity, { completionState: "open" })
+            }
+          >
+            <span>تبدیل به وضعیت فعال</span>
+          </Button>
+        </div>
+      ) : null}
+
       {/* Completion State & Priority */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label className="block text-xs font-medium text-[var(--text-secondary)]">
-            وضعیت انجام
+            {isHabit ? "وضعیت عادت" : "وضعیت انجام"}
           </label>
           <Select
-            value={activity.completionState}
+            value={
+              isHabit && activity.completionState === "completed"
+                ? "open"
+                : activity.completionState
+            }
             disabled={isMutating || isDeleted}
             onValueChange={(value) => {
               void onUpdateActivity(activity, {
@@ -582,11 +630,18 @@ export function TodayActivityInspector({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(["open", "completed", "cancelled"] as const).map((state) => (
-                <SelectItem key={state} value={state}>
-                  {COMPLETION_STATE_LABELS[state]}
-                </SelectItem>
-              ))}
+              {isHabit ? (
+                <>
+                  <SelectItem value="open">فعال</SelectItem>
+                  <SelectItem value="cancelled">متوقف‌شده</SelectItem>
+                </>
+              ) : (
+                (["open", "completed", "cancelled"] as const).map((state) => (
+                  <SelectItem key={state} value={state}>
+                    {COMPLETION_STATE_LABELS[state]}
+                  </SelectItem>
+                ))
+              )}
             </SelectContent>
           </Select>
         </div>

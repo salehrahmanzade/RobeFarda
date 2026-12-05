@@ -7,6 +7,7 @@ import { apiClient } from "@/components/lib/api-client";
 import type {
   ActivityRecord,
   GoalWithProgressRecord,
+  HabitOverviewRecord,
   MilestoneWithProgressRecord,
 } from "@/components/lib/api-client";
 import {
@@ -39,8 +40,8 @@ const EMPTY_PROJECT_RELATIONS: ProjectEntityRelations = {
 };
 
 async function fetchProjectsSnapshot() {
-  const [projects, goals, roadmaps, milestones, activities] = await Promise.all(
-    [
+  const [projects, goals, roadmaps, milestones, activities, habitOverviews] =
+    await Promise.all([
       apiClient.projects.list({
         includeArchived: true,
         includeDeleted: true,
@@ -61,8 +62,13 @@ async function fetchProjectsSnapshot() {
         includeArchived: true,
         includeDeleted: false,
       }),
-    ],
-  );
+      apiClient.habits.overview({ days: 14 }),
+    ]);
+
+  const habitOverviewById: Record<string, HabitOverviewRecord> = {};
+  for (const overview of habitOverviews) {
+    habitOverviewById[overview.habit.id] = overview;
+  }
 
   const ids = projects.map((project) => project.id);
   const [goalLinks, milestoneLinks, activityLinks] = await Promise.all([
@@ -89,6 +95,7 @@ async function fetchProjectsSnapshot() {
       roadmaps,
       milestones,
       activities,
+      habitOverviewById,
     } satisfies ProjectsWorkspaceData,
     relationsByProjectId,
   };
@@ -109,6 +116,7 @@ export function ProjectsWorkspace() {
     roadmaps: [],
     milestones: [],
     activities: [],
+    habitOverviewById: {},
   });
   const [relationsByProjectId, setRelationsByProjectId] = React.useState<
     Readonly<Record<string, ProjectEntityRelations>>
@@ -223,6 +231,7 @@ export function ProjectsWorkspace() {
             roadmaps={data.roadmaps}
             milestones={data.milestones}
             activities={data.activities}
+            habitOverviewById={data.habitOverviewById}
             onRefresh={refreshAll}
           />
         ),
@@ -231,6 +240,7 @@ export function ProjectsWorkspace() {
     [
       data.activities,
       data.goals,
+      data.habitOverviewById,
       data.milestones,
       data.projects,
       data.roadmaps,

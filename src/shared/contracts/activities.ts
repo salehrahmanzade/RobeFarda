@@ -1,5 +1,11 @@
 import { z } from "zod";
 import {
+  compareIsoDates,
+  gregorianToJdn,
+  isValidIsoDate,
+  parseIsoDate,
+} from "../date-time";
+import {
   baseServerRevisionSchema,
   ianaTimeZoneSchema,
   isoDateSchema,
@@ -139,6 +145,148 @@ export const activityStepDtoSchema = z.object({
   serverRevision: serverRevisionSchema,
 });
 
+// HabitCheckin & HabitOverview
+export const MAX_HABIT_WINDOW_DAYS = 90;
+export const MAX_HABIT_RECORDED_VALUE = 999_999_999.999;
+
+export function isValidHabitRecordedValue(value: number): boolean {
+  return value >= 0 && value <= MAX_HABIT_RECORDED_VALUE &&
+    /^\d+(?:\.\d{1,3})?$/.test(String(value));
+}
+
+function addHabitDateWindowIssues(
+  data: { readonly fromDate?: string; readonly toDate?: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (
+    data.fromDate === undefined ||
+    data.toDate === undefined ||
+    !isValidIsoDate(data.fromDate) ||
+    !isValidIsoDate(data.toDate)
+  ) {
+    return;
+  }
+
+  if (compareIsoDates(data.fromDate, data.toDate) > 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["fromDate"],
+      message: "fromDate must be on or before toDate",
+    });
+    return;
+  }
+
+  const from = parseIsoDate(data.fromDate);
+  const to = parseIsoDate(data.toDate);
+  const inclusiveDays =
+    gregorianToJdn(to.year, to.month, to.day) -
+    gregorianToJdn(from.year, from.month, from.day) +
+    1;
+  if (inclusiveDays > MAX_HABIT_WINDOW_DAYS) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["toDate"],
+      message: `Date window must not exceed ${MAX_HABIT_WINDOW_DAYS} days`,
+    });
+  }
+}
+
+export const habitDayStatusSchema = z.enum([
+  "completed",
+  "missed",
+  "pending",
+  "future",
+  "unscheduled",
+]);
+
+export const recordHabitCheckinSchema = z.object({
+  occurrenceDate: isoDateSchema.optional(),
+  expectedTodayDate: isoDateSchema.optional(),
+  expectedCheckinId: uuidSchema.optional(),
+  isCompleted: z.boolean(),
+  recordedValue: z
+    .number()
+    .finite()
+    .nonnegative()
+    .max(MAX_HABIT_RECORDED_VALUE)
+    .refine(
+      isValidHabitRecordedValue,
+      "recordedValue must have at most 3 decimal places",
+    )
+    .nullable()
+    .optional(),
+  note: z.string().max(5000).nullable().optional(),
+  clientRecordedAt: timestampInputSchema.nullable().optional(),
+  baseServerRevision: baseServerRevisionSchema,
+}).refine(
+  (input) => input.expectedTodayDate === undefined || input.occurrenceDate === undefined,
+  { path: ["occurrenceDate"], message: "Use either expectedTodayDate or occurrenceDate" },
+);
+
+export const deleteHabitCheckinSchema = z.object({
+  baseServerRevision: baseServerRevisionSchema,
+  expectedTodayDate: isoDateSchema.optional(),
+});
+
+export type DeleteHabitCheckinInput = z.input<typeof deleteHabitCheckinSchema>;
+
+export const listHabitCheckinsQuerySchema = z
+  .object({
+    fromDate: isoDateSchema.optional(),
+    toDate: isoDateSchema.optional(),
+    includeDeleted: z.boolean().optional().default(false),
+  })
+  .superRefine(addHabitDateWindowIssues);
+
+export const habitOverviewQuerySchema = z
+  .object({
+    days: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_HABIT_WINDOW_DAYS)
+      .optional()
+      .default(14),
+    fromDate: isoDateSchema.optional(),
+    toDate: isoDateSchema.optional(),
+  })
+  .superRefine(addHabitDateWindowIssues);
+
+export const habitCheckinDtoSchema = z.object({
+  id: uuidSchema,
+  userId: uuidSchema,
+  activityId: uuidSchema,
+  occurrenceDate: isoDateSchema,
+  isCompleted: z.boolean(),
+  recordedValue: z.number().nullable(),
+  note: z.string().nullable(),
+  recordedAt: z.date(),
+  clientRecordedAt: z.date().nullable(),
+  deletedAt: z.date().nullable(),
+  updatedAt: z.date(),
+  serverRevision: serverRevisionSchema,
+});
+
+export const habitDaySummaryDtoSchema = z.object({
+  occurrenceDate: isoDateSchema,
+  status: habitDayStatusSchema,
+  checkin: habitCheckinDtoSchema.nullable(),
+});
+
+export const habitOverviewDtoSchema = z.object({
+  habit: activityDtoSchema,
+  effectiveTimezone: ianaTimeZoneSchema,
+  todayIso: isoDateSchema,
+  todayStatus: habitDayStatusSchema,
+  todayCheckin: habitCheckinDtoSchema.nullable(),
+  days: z.array(habitDaySummaryDtoSchema),
+  currentStreak: z.number().int().min(0),
+  bestStreak: z.number().int().min(0),
+  completedCount: z.number().int().min(0),
+  missedCount: z.number().int().min(0),
+  periodProgress: z.number().min(0).max(100),
+});
+
 export type ActivityTypeDto = z.infer<typeof activityTypeSchema>;
 export type CompletionStateDto = z.infer<typeof completionStateSchema>;
 export type HabitMeasurementDto = z.infer<typeof habitMeasurementSchema>;
@@ -159,3 +307,18 @@ export type CreateActivityStepDto = z.infer<typeof createActivityStepSchema>;
 export type UpdateActivityStepInput = z.input<typeof updateActivityStepSchema>;
 export type UpdateActivityStepDto = z.infer<typeof updateActivityStepSchema>;
 export type ActivityStepDto = z.infer<typeof activityStepDtoSchema>;
+
+export type HabitDayStatusDto = z.infer<typeof habitDayStatusSchema>;
+export type RecordHabitCheckinInput = z.input<typeof recordHabitCheckinSchema>;
+export type RecordHabitCheckinDto = z.infer<typeof recordHabitCheckinSchema>;
+export type ListHabitCheckinsQueryInput = z.input<
+  typeof listHabitCheckinsQuerySchema
+>;
+export type ListHabitCheckinsQuery = z.infer<
+  typeof listHabitCheckinsQuerySchema
+>;
+export type HabitOverviewQueryInput = z.input<typeof habitOverviewQuerySchema>;
+export type HabitOverviewQuery = z.infer<typeof habitOverviewQuerySchema>;
+export type HabitCheckinDto = z.infer<typeof habitCheckinDtoSchema>;
+export type HabitDaySummaryDto = z.infer<typeof habitDaySummaryDtoSchema>;
+export type HabitOverviewDto = z.infer<typeof habitOverviewDtoSchema>;

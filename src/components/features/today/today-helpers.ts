@@ -1,8 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { ApiClientError, type ActivityRecord } from "@/components/lib/api-client";
-import type { ActivityTypeDto, CompletionStateDto } from "@/shared/contracts";
+import {
+  ApiClientError,
+  type ActivityRecord,
+  type HabitCheckinRecord,
+  type HabitOverviewRecord,
+} from "@/components/lib/api-client";
+import type {
+  ActivityTypeDto,
+  CompletionStateDto,
+  HabitDayStatusDto,
+} from "@/shared/contracts";
 import {
   DEFAULT_TIMEZONE,
   addDaysToIsoDate,
@@ -68,12 +77,176 @@ export const COMPLETION_STATE_LABELS: Readonly<Record<CompletionStateDto, string
   cancelled: "لغوشده",
 };
 
+export const HABIT_DAY_STATUS_LABELS: Readonly<
+  Record<HabitDayStatusDto, string>
+> = {
+  completed: "انجام شده",
+  missed: "از دست رفته",
+  pending: "در انتظار ثبت امروز",
+  future: "آینده",
+  unscheduled: "خارج از برنامه",
+};
+
+export interface HabitWeekdayPill {
+  readonly dayOfWeek: number;
+  readonly shortLabel: string;
+  readonly fullLabel: string;
+}
+
+export const HABIT_WEEKDAY_PILLS: readonly HabitWeekdayPill[] = [
+  { dayOfWeek: 6, shortLabel: "ش", fullLabel: "شنبه" },
+  { dayOfWeek: 0, shortLabel: "ی", fullLabel: "یکشنبه" },
+  { dayOfWeek: 1, shortLabel: "د", fullLabel: "دوشنبه" },
+  { dayOfWeek: 2, shortLabel: "س", fullLabel: "سه‌شنبه" },
+  { dayOfWeek: 3, shortLabel: "چ", fullLabel: "چهارشنبه" },
+  { dayOfWeek: 4, shortLabel: "پ", fullLabel: "پنج‌شنبه" },
+  { dayOfWeek: 5, shortLabel: "ج", fullLabel: "جمعه" },
+];
+
+export type HabitScheduleFrequencyMode = "daily" | "weekly";
+
+export interface ParsedHabitScheduleRule {
+  readonly mode: HabitScheduleFrequencyMode;
+  readonly weekdays: readonly number[];
+}
+
+export function parseHabitScheduleRule(
+  rule: Record<string, unknown> | null | undefined,
+): ParsedHabitScheduleRule {
+  if (!rule || Object.keys(rule).length === 0) {
+    return { mode: "daily", weekdays: [] };
+  }
+
+  const rawFrequency =
+    typeof rule.frequency === "string"
+      ? rule.frequency.trim().toLowerCase()
+      : typeof rule.kind === "string"
+        ? rule.kind.trim().toLowerCase()
+        : null;
+
+  const rawWeekdays = rule.daysOfWeek ?? rule.byWeekday ?? rule.weekdays;
+  if (
+    rawFrequency === "weekly" ||
+    rawFrequency === "weekdays" ||
+    (rawFrequency === null && Array.isArray(rawWeekdays))
+  ) {
+    const validWeekdays = new Set<number>();
+    if (Array.isArray(rawWeekdays)) {
+      for (const item of rawWeekdays) {
+        if (
+          typeof item === "number" &&
+          Number.isInteger(item) &&
+          item >= 0 &&
+          item <= 6
+        ) {
+          validWeekdays.add(item);
+        }
+      }
+    }
+    const orderedWeekdays = HABIT_WEEKDAY_PILLS.map((p) => p.dayOfWeek).filter(
+      (dow) => validWeekdays.has(dow),
+    );
+    return { mode: "weekly", weekdays: orderedWeekdays };
+  }
+
+  return { mode: "daily", weekdays: [] };
+}
+
+export const PROFILE_DEFAULT_TIMEZONE_SENTINEL = "__profile_default__";
+
+export const HABIT_TIMEZONE_PRESETS: readonly {
+  readonly value: string;
+  readonly label: string;
+}[] = [
+  { value: "Asia/Tehran", label: "تهران (Asia/Tehran)" },
+  { value: "UTC", label: "هماهنگ جهانی (UTC)" },
+  { value: "Europe/Berlin", label: "برلین (Europe/Berlin)" },
+  { value: "Europe/London", label: "لندن (Europe/London)" },
+  { value: "America/New_York", label: "نیویورک (America/New_York)" },
+  { value: "Asia/Dubai", label: "دبی (Asia/Dubai)" },
+];
+
+export function resolveEffectiveHabitTimezone(
+  activity: Pick<ActivityRecord, "habitTimezone">,
+  habitOverview?: Pick<HabitOverviewRecord, "effectiveTimezone"> | null,
+  fallbackTimezone?: string | null,
+): string {
+  return (
+    activity.habitTimezone ??
+    habitOverview?.effectiveTimezone ??
+    fallbackTimezone ??
+    DEFAULT_TIMEZONE
+  );
+}
+
+export interface HabitTodayMutationTarget {
+  readonly effectiveTimezone: string;
+  readonly liveTodayIso: string;
+  readonly hasStaleOverview: boolean;
+  readonly existingTodayCheckin: HabitCheckinRecord | null;
+  readonly liveTodayStatus: HabitDayStatusDto | null;
+}
+
+export function resolveHabitTodayMutationTarget(
+  activity: Pick<ActivityRecord, "habitTimezone">,
+  habitOverview?: HabitOverviewRecord | null,
+  now: Date = new Date(),
+  fallbackTimezone?: string | null,
+): HabitTodayMutationTarget {
+  const effectiveTimezone = resolveEffectiveHabitTimezone(
+    activity,
+    habitOverview,
+    fallbackTimezone,
+  );
+  const liveTodayIso = formatLocalIsoDate(now, effectiveTimezone);
+  const hasStaleOverview = Boolean(
+    habitOverview && habitOverview.todayIso !== liveTodayIso,
+  );
+  const existingTodayCheckin =
+    habitOverview?.todayCheckin &&
+    habitOverview.todayCheckin.occurrenceDate === liveTodayIso
+      ? habitOverview.todayCheckin
+      : null;
+  const todayDaySummary =
+    habitOverview?.days.find((d) => d.occurrenceDate === liveTodayIso) ?? null;
+  const liveTodayStatus =
+    todayDaySummary?.status ??
+    (habitOverview && !hasStaleOverview ? habitOverview.todayStatus : null);
+
+  return {
+    effectiveTimezone,
+    liveTodayIso,
+    hasStaleOverview,
+    existingTodayCheckin,
+    liveTodayStatus,
+  };
+}
+
 function subscribeToClock(onChange: () => void): () => void {
   if (typeof window === "undefined") {
     return () => {};
   }
-  const timer = window.setInterval(onChange, 60_000);
-  return () => window.clearInterval(timer);
+  const timer = window.setInterval(onChange, 30_000);
+  const handleFocus = () => onChange();
+  const handleVisibilityChange = () => {
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "visible"
+    ) {
+      onChange();
+    }
+  };
+  window.addEventListener("focus", handleFocus);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener("focus", handleFocus);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    }
+  };
 }
 
 function getServerTodayIso(): string | null {
@@ -115,6 +288,19 @@ export function isActiveActivity(item: ActivityRecord): boolean {
   return item.archivedAt === null && item.deletedAt === null;
 }
 
+export function isActivityInMyDay(
+  item: ActivityRecord,
+  todayIso: string | null,
+): boolean {
+  if (!isActiveActivity(item) || todayIso === null) {
+    return false;
+  }
+  if (item.type === "habit") {
+    return item.completionState !== "cancelled";
+  }
+  return item.plannedForDate === todayIso;
+}
+
 export function getActivityTabCounts(
   items: readonly ActivityRecord[],
   todayIso: string | null,
@@ -131,7 +317,7 @@ export function getActivityTabCounts(
     if (item.completionState === "open") {
       allOpen += 1;
     }
-    if (todayIso !== null && item.plannedForDate === todayIso) {
+    if (isActivityInMyDay(item, todayIso)) {
       myDay += 1;
     }
   }
@@ -146,6 +332,7 @@ export function getActivityTabCounts(
 export function getTodayProgressStats(
   items: readonly ActivityRecord[],
   todayIso: string | null,
+  habitOverviewById: Readonly<Record<string, HabitOverviewRecord>> = {},
 ): {
   readonly completedCount: number;
   readonly totalCount: number;
@@ -166,7 +353,26 @@ export function getTodayProgressStats(
   let cancelledCount = 0;
 
   for (const item of items) {
-    if (!isActiveActivity(item) || item.plannedForDate !== todayIso) {
+    if (!isActiveActivity(item)) {
+      continue;
+    }
+    if (item.type === "habit") {
+      if (item.completionState === "cancelled") {
+        if (item.plannedForDate === todayIso) {
+          cancelledCount += 1;
+        }
+        continue;
+      }
+      const overview = habitOverviewById[item.id];
+      if (overview?.todayStatus === "completed") {
+        completedCount += 1;
+      } else {
+        openCount += 1;
+      }
+      continue;
+    }
+
+    if (item.plannedForDate !== todayIso) {
       continue;
     }
     if (item.completionState === "completed") {
@@ -218,6 +424,26 @@ export function translateTodayApiError(error: unknown): {
         return {
           title: "نام تکراری",
           description: "مورد فعالی با این نام از قبل وجود دارد.",
+        };
+      case "FUTURE_CHECKIN_NOT_ALLOWED":
+        return {
+          title: "ثبت برای تاریخ آینده مجاز نیست",
+          description:
+            "امکان ثبت چک‌این عادت برای روزهای آینده وجود ندارد؛ حداکثر تا تاریخ امروز مجاز است.",
+        };
+      case "DUPLICATE_CHECKIN":
+        return {
+          title: "ثبت تکراری برای این تاریخ",
+          description:
+            "برای این عادت در تاریخ انتخاب‌شده از قبل یک چک‌این فعال ثبت شده است.",
+          shouldRefresh: true,
+        };
+      case "INVALID_LIFECYCLE_TRANSITION":
+        return {
+          title: "تغییر وضعیت مجاز نیست",
+          description:
+            "این تغییر وضعیت برای عادت یا وضعیت فعلی فعالیت مجاز نیست؛ تکمیل روزانه عادت فقط از طریق چک‌این انجام می‌شود.",
+          shouldRefresh: true,
         };
       case "VALIDATION_ERROR":
         return {

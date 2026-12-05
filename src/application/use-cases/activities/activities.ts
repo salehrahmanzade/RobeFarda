@@ -1,6 +1,7 @@
 import {
   type Activity,
   assertActivityPriority,
+  assertHabitCompletionStateAllowed,
   createActivityEntity,
 } from "../../../domain/entities";
 import { NotFoundError, ValidationError } from "../../../domain/errors";
@@ -174,6 +175,10 @@ export async function updateActivity(
       id: validId,
     });
     assertActivityTypeImmutable(existing.type, parsed.type);
+
+    if (parsed.completionState !== undefined) {
+      assertHabitCompletionStateAllowed(existing.type, parsed.completionState);
+    }
 
     if (parsed.priority !== undefined) {
       assertActivityPriority(parsed.priority);

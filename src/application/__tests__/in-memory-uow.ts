@@ -3,6 +3,7 @@ import type {
   ActivityStep,
   DomainRelationKind,
   Goal,
+  HabitCheckin,
   LifeArea,
   Milestone,
   NormalizedRelationLink,
@@ -28,6 +29,9 @@ import type {
   GoalListQuery,
   GoalRepository,
   GoalUpdatePatch,
+  HabitCheckinListQuery,
+  HabitCheckinRepository,
+  HabitCheckinUpdatePatch,
   LifeAreaRepository,
   LifeAreaUpdatePatch,
   LinkRelationParams,
@@ -67,6 +71,7 @@ interface InMemoryStore {
   projects: Map<string, Project>;
   activities: Map<string, Activity>;
   activitySteps: Map<string, ActivityStep>;
+  habitCheckins: Map<string, HabitCheckin>;
   notes: Map<string, Note>;
   relations: Map<string, NormalizedRelationLink>;
   changeLog: ChangeLogEntry[];
@@ -84,6 +89,7 @@ function cloneStore(store: InMemoryStore): InMemoryStore {
     projects: new Map(store.projects),
     activities: new Map(store.activities),
     activitySteps: new Map(store.activitySteps),
+    habitCheckins: new Map(store.habitCheckins),
     notes: new Map(store.notes),
     relations: new Map(store.relations),
     changeLog: [...store.changeLog],
@@ -149,6 +155,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
     projects: new Map(),
     activities: new Map(),
     activitySteps: new Map(),
+    habitCheckins: new Map(),
     notes: new Map(),
     relations: new Map(),
     changeLog: [],
@@ -1153,6 +1160,192 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       },
     };
 
+    const habitCheckins: HabitCheckinRepository = {
+      async findActiveByActivityAndDate(userId, activityId, occurrenceDate) {
+        for (const item of store.habitCheckins.values()) {
+          if (
+            item.userId === userId &&
+            item.activityId === activityId &&
+            item.occurrenceDate === occurrenceDate &&
+            item.deletedAt === null
+          ) {
+            return item;
+          }
+        }
+        return null;
+      },
+      async findById(userId, id, options?: FindByIdOptions) {
+        const item = store.habitCheckins.get(id);
+        if (!item || item.userId !== userId) return null;
+        if (!options?.includeDeleted && item.deletedAt !== null) return null;
+        return item;
+      },
+      async listByActivity(
+        userId,
+        activityId,
+        query?: HabitCheckinListQuery,
+      ) {
+        const includeDeleted = query?.includeDeleted ?? false;
+        const result: HabitCheckin[] = [];
+        for (const item of store.habitCheckins.values()) {
+          if (item.userId !== userId || item.activityId !== activityId) {
+            continue;
+          }
+          if (!includeDeleted && item.deletedAt !== null) continue;
+          if (
+            query?.fromDate !== undefined &&
+            item.occurrenceDate < query.fromDate
+          ) {
+            continue;
+          }
+          if (
+            query?.toDate !== undefined &&
+            item.occurrenceDate > query.toDate
+          ) {
+            continue;
+          }
+          result.push(item);
+        }
+        return result.sort((a, b) =>
+          a.occurrenceDate.localeCompare(b.occurrenceDate),
+        );
+      },
+      async listActiveForActivities(userId, activityIds, query) {
+        if (activityIds.length === 0) return [];
+        const idSet = new Set(activityIds);
+        const result: HabitCheckin[] = [];
+        for (const item of store.habitCheckins.values()) {
+          if (
+            item.userId !== userId ||
+            item.deletedAt !== null ||
+            !idSet.has(item.activityId)
+          ) {
+            continue;
+          }
+          if (
+            query?.fromDate !== undefined &&
+            item.occurrenceDate < query.fromDate
+          ) {
+            continue;
+          }
+          if (
+            query?.toDate !== undefined &&
+            item.occurrenceDate > query.toDate
+          ) {
+            continue;
+          }
+          result.push(item);
+        }
+        return result.sort((a, b) =>
+          a.occurrenceDate.localeCompare(b.occurrenceDate),
+        );
+      },
+      async create(entity) {
+        if (entity.deletedAt === null) {
+          for (const existing of store.habitCheckins.values()) {
+            if (
+              existing.userId === entity.userId &&
+              existing.activityId === entity.activityId &&
+              existing.occurrenceDate === entity.occurrenceDate &&
+              existing.deletedAt === null
+            ) {
+              throw new ConflictError(
+                "An active check-in already exists for this habit and occurrence date",
+                {
+                  code: "DUPLICATE_CHECKIN",
+                  details: {
+                    activityId: entity.activityId,
+                    occurrenceDate: entity.occurrenceDate,
+                    existingCheckinId: existing.id,
+                  },
+                },
+              );
+            }
+          }
+        }
+        store.habitCheckins.set(entity.id, entity);
+        return entity;
+      },
+      async update(userId, id, patch: HabitCheckinUpdatePatch) {
+        const existing = store.habitCheckins.get(id);
+        if (!existing || existing.userId !== userId) {
+          throw NotFoundError.forEntity("habit_checkin", id);
+        }
+        checkRevision(existing, patch.baseServerRevision, "habit_checkin", id);
+        const updated: HabitCheckin = {
+          ...existing,
+          ...(patch.isCompleted !== undefined
+            ? { isCompleted: patch.isCompleted }
+            : {}),
+          ...(patch.recordedValue !== undefined
+            ? { recordedValue: patch.recordedValue }
+            : {}),
+          ...(patch.note !== undefined ? { note: patch.note } : {}),
+          ...(patch.recordedAt !== undefined
+            ? { recordedAt: patch.recordedAt }
+            : {}),
+          ...(patch.clientRecordedAt !== undefined
+            ? { clientRecordedAt: patch.clientRecordedAt }
+            : {}),
+          updatedAt: patch.updatedAt,
+          serverRevision: patch.serverRevision,
+        };
+        store.habitCheckins.set(id, updated);
+        return updated;
+      },
+      async softDelete(userId, id, params) {
+        const existing = store.habitCheckins.get(id);
+        if (!existing || existing.userId !== userId) {
+          throw NotFoundError.forEntity("habit_checkin", id);
+        }
+        checkRevision(existing, params.baseServerRevision, "habit_checkin", id);
+        const updated: HabitCheckin = {
+          ...existing,
+          deletedAt: params.deletedAt,
+          updatedAt: params.updatedAt,
+          serverRevision: params.serverRevision,
+        };
+        store.habitCheckins.set(id, updated);
+        return updated;
+      },
+      async restore(userId, id, params) {
+        const existing = store.habitCheckins.get(id);
+        if (!existing || existing.userId !== userId) {
+          throw NotFoundError.forEntity("habit_checkin", id);
+        }
+        checkRevision(existing, params.baseServerRevision, "habit_checkin", id);
+        for (const other of store.habitCheckins.values()) {
+          if (
+            other.id !== existing.id &&
+            other.userId === userId &&
+            other.activityId === existing.activityId &&
+            other.occurrenceDate === existing.occurrenceDate &&
+            other.deletedAt === null
+          ) {
+            throw new ConflictError(
+              "An active check-in already exists for this habit and occurrence date",
+              {
+                code: "DUPLICATE_CHECKIN",
+                details: {
+                  activityId: existing.activityId,
+                  occurrenceDate: existing.occurrenceDate,
+                  existingCheckinId: other.id,
+                },
+              },
+            );
+          }
+        }
+        const updated: HabitCheckin = {
+          ...existing,
+          deletedAt: null,
+          updatedAt: params.updatedAt,
+          serverRevision: params.serverRevision,
+        };
+        store.habitCheckins.set(id, updated);
+        return updated;
+      },
+    };
+
     const notes: NoteRepository = {
       async findById(userId, id, options?: FindByIdOptions) {
         const item = store.notes.get(id);
@@ -1479,6 +1672,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       projects,
       activities,
       activitySteps,
+      habitCheckins,
       notes,
       relations,
       progressReader,

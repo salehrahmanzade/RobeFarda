@@ -9,6 +9,7 @@ import type {
   CompletionState,
   Goal,
   GoalStatus,
+  HabitCheckin,
   HabitMeasurement,
   LifeArea,
   Milestone,
@@ -29,6 +30,7 @@ import {
   activitySteps,
   changeLog,
   goals,
+  habitCheckins,
   lifeAreas,
   milestones,
   notes,
@@ -47,6 +49,7 @@ export type MilestoneRow = typeof milestones.$inferSelect;
 export type ProjectRow = typeof projects.$inferSelect;
 export type ActivityRow = typeof activities.$inferSelect;
 export type ActivityStepRow = typeof activitySteps.$inferSelect;
+export type HabitCheckinRow = typeof habitCheckins.$inferSelect;
 export type NoteRow = typeof notes.$inferSelect;
 export type ChangeLogRow = typeof changeLog.$inferSelect;
 
@@ -255,6 +258,23 @@ export function mapActivityStepRow(row: ActivityStepRow): ActivityStep {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     clientModifiedAt: row.clientModifiedAt,
+    serverRevision: Number(row.serverRevision),
+  };
+}
+
+export function mapHabitCheckinRow(row: HabitCheckinRow): HabitCheckin {
+  return {
+    id: row.id,
+    userId: row.userId,
+    activityId: row.activityId,
+    occurrenceDate: row.occurrenceDate,
+    isCompleted: row.isCompleted,
+    recordedValue: toNullableNumber(row.recordedValue),
+    note: row.note,
+    recordedAt: row.recordedAt,
+    clientRecordedAt: row.clientRecordedAt,
+    deletedAt: row.deletedAt,
+    updatedAt: row.updatedAt,
     serverRevision: Number(row.serverRevision),
   };
 }

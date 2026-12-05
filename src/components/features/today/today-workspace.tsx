@@ -10,6 +10,7 @@ import {
 import { WorkspacePageHeader, useInspector } from "@/components/layout";
 import {
   type ActivityRecord,
+  type HabitOverviewRecord,
   apiClient,
 } from "@/components/lib/api-client";
 import { Badge, Button, EmptyState, useToast } from "@/components/ui";
@@ -26,6 +27,8 @@ import {
   getActivityTabCounts,
   getTodayProgressStats,
   isActiveActivity,
+  isActivityInMyDay,
+  resolveHabitTodayMutationTarget,
   translateTodayApiError,
   useTodayIso,
 } from "./today-helpers";
@@ -50,6 +53,9 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
   const [activities, setActivities] = React.useState<readonly ActivityRecord[]>(
     [],
   );
+  const [habitOverviewById, setHabitOverviewById] = React.useState<
+    Readonly<Record<string, HabitOverviewRecord>>
+  >({});
   const [catalog, setCatalog] = React.useState<RelationCatalog>({
     tags: [],
     lifeAreas: [],
@@ -66,12 +72,14 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
   const [busyActivityId, setBusyActivityId] = React.useState<string | null>(
     null,
   );
+  const isBackgroundRefreshingRef = React.useRef(false);
 
   const fetchWorkspaceData = React.useCallback(async () => {
     const [
       todayItems,
       openItems,
       inactiveItems,
+      habitOverviews,
       tagList,
       lifeAreaList,
       projectList,
@@ -81,6 +89,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       todayIso ? apiClient.activities.list({ plannedForDate: todayIso }) : [],
       apiClient.activities.list({ completionState: "open" }),
       activeTab === "archived_deleted" ? apiClient.activities.list({ inactiveOnly: true }) : [],
+      apiClient.habits.overview({ days: 14 }),
       apiClient.tags.list({ includeDeleted: false }),
       apiClient.lifeAreas.list({
         includeArchived: false,
@@ -100,12 +109,23 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       }),
     ]);
 
+    const nextOverviewById: Record<string, HabitOverviewRecord> = {};
+    for (const overview of habitOverviews) {
+      nextOverviewById[overview.habit.id] = overview;
+    }
+
     return {
       activityList: [...new Map(
-        [...todayItems, ...openItems, ...inactiveItems].map((item) => [item.id, item]),
+        [
+          ...todayItems,
+          ...openItems,
+          ...habitOverviews.map((overview) => overview.habit),
+          ...inactiveItems,
+        ].map((item) => [item.id, item]),
       ).values()].sort((left, right) =>
         left.sortKey < right.sortKey ? -1 : left.sortKey > right.sortKey ? 1 : left.id.localeCompare(right.id),
       ),
+      habitOverviewById: nextOverviewById,
       catalog: {
         tags: tagList,
         lifeAreas: lifeAreaList,
@@ -121,6 +141,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
     try {
       const data = await fetchWorkspaceData();
       setActivities(data.activityList);
+      setHabitOverviewById(data.habitOverviewById);
       setCatalog(data.catalog);
     } catch (error) {
       const msg = translateTodayApiError(error);
@@ -140,6 +161,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       .then((data) => {
         if (cancelled) return;
         setActivities(data.activityList);
+        setHabitOverviewById(data.habitOverviewById);
         setCatalog(data.catalog);
       })
       .catch((error: unknown) => {
@@ -174,6 +196,65 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
     });
   }, []);
 
+  const upsertHabitOverview = React.useCallback(
+    (overview: HabitOverviewRecord) => {
+      setHabitOverviewById((prev) => ({
+        ...prev,
+        [overview.habit.id]: overview,
+      }));
+    },
+    [],
+  );
+
+  const refreshHabitOverviews = React.useCallback(async () => {
+    const overviews = await apiClient.habits.overview({ days: 14 });
+    const nextOverviewById: Record<string, HabitOverviewRecord> = {};
+    for (const overview of overviews) {
+      nextOverviewById[overview.habit.id] = overview;
+    }
+    setHabitOverviewById(nextOverviewById);
+  }, []);
+
+  const silentRefreshWorkspaceData = React.useCallback(async () => {
+    if (isBackgroundRefreshingRef.current) return;
+    isBackgroundRefreshingRef.current = true;
+    try {
+      const data = await fetchWorkspaceData();
+      setActivities(data.activityList);
+      setHabitOverviewById(data.habitOverviewById);
+      setCatalog(data.catalog);
+    } catch {
+      // Ignore silent background refresh failures; explicit actions surface errors.
+    } finally {
+      isBackgroundRefreshingRef.current = false;
+    }
+  }, [fetchWorkspaceData]);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleFocus = () => {
+      void silentRefreshWorkspaceData();
+    };
+    const handleVisibilityChange = () => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible"
+      ) {
+        void silentRefreshWorkspaceData();
+      }
+    };
+    window.addEventListener("focus", handleFocus);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+    };
+  }, [silentRefreshWorkspaceData]);
+
   const handleApiFailure = React.useCallback(
     (error: unknown) => {
       const msg = translateTodayApiError(error);
@@ -199,9 +280,13 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
         const created = await apiClient.activities.create({
           title: input.title,
           type: input.type,
-          plannedForDate: activeTab === "my_day" ? todayIso : null,
+          plannedForDate:
+            input.type !== "habit" && activeTab === "my_day" ? todayIso : null,
         });
         setActivities((prev) => [...prev, created]);
+        if (created.type === "habit") {
+          await refreshHabitOverviews();
+        }
         if (activeTab === "archived_deleted") {
           setActiveTab("all_open");
         }
@@ -218,7 +303,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
         setIsCreating(false);
       }
     },
-    [activeTab, handleApiFailure, toast, todayIso],
+    [activeTab, handleApiFailure, refreshHabitOverviews, toast, todayIso],
   );
 
   const handleUpdateActivity = React.useCallback(
@@ -233,22 +318,113 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
           baseServerRevision: activity.serverRevision,
         });
         upsertActivity(updated);
+        if (updated.type === "habit") {
+          await refreshHabitOverviews();
+        }
       } catch (error) {
         handleApiFailure(error);
       } finally {
         setBusyActivityId(null);
       }
     },
-    [handleApiFailure, upsertActivity],
+    [handleApiFailure, refreshHabitOverviews, upsertActivity],
   );
 
   const handleToggleComplete = React.useCallback(
     (activity: ActivityRecord) => {
+      if (activity.type === "habit") return;
       const nextState =
         activity.completionState === "completed" ? "open" : "completed";
       void handleUpdateActivity(activity, { completionState: nextState });
     },
     [handleUpdateActivity],
+  );
+
+  const handleHabitCheckin = React.useCallback(
+    async (activity: ActivityRecord, isCompleted: boolean) => {
+      if (activity.type !== "habit") return;
+      const existingOverview = habitOverviewById[activity.id] ?? null;
+      const target = resolveHabitTodayMutationTarget(
+        activity,
+        existingOverview,
+        new Date(),
+        timezone,
+      );
+      setBusyActivityId(activity.id);
+      try {
+        const result = await apiClient.activities.checkins.record(activity.id, {
+          expectedTodayDate: target.liveTodayIso,
+          isCompleted,
+          clientRecordedAt: new Date().toISOString(),
+          ...(target.existingTodayCheckin !== null
+            ? {
+                expectedCheckinId: target.existingTodayCheckin.id,
+                baseServerRevision: target.existingTodayCheckin.serverRevision,
+              }
+            : {}),
+        });
+        upsertHabitOverview(result.overview);
+        toast({
+          title: isCompleted
+            ? "چک‌این امروز ثبت شد"
+            : "عدم انجام امروز ثبت شد",
+          variant: isCompleted ? "success" : "info",
+        });
+      } catch (error) {
+        handleApiFailure(error);
+      } finally {
+        setBusyActivityId(null);
+      }
+    },
+    [habitOverviewById, handleApiFailure, timezone, toast, upsertHabitOverview],
+  );
+
+  const handleHabitClearToday = React.useCallback(
+    async (activity: ActivityRecord) => {
+      if (activity.type !== "habit") return;
+      const existingOverview = habitOverviewById[activity.id] ?? null;
+      const target = resolveHabitTodayMutationTarget(
+        activity,
+        existingOverview,
+        new Date(),
+        timezone,
+      );
+      if (target.existingTodayCheckin === null) {
+        try {
+          await refreshHabitOverviews();
+        } catch (error) {
+          handleApiFailure(error);
+        }
+        return;
+      }
+
+      setBusyActivityId(activity.id);
+      try {
+        await apiClient.activities.checkins.delete(
+          activity.id,
+          target.existingTodayCheckin.id,
+          { baseServerRevision: target.existingTodayCheckin.serverRevision, expectedTodayDate: target.liveTodayIso },
+        );
+        const refreshed = await apiClient.activities.checkins.list(activity.id);
+        upsertHabitOverview(refreshed.overview);
+        toast({
+          title: "ثبت امروز عادت پاک شد",
+          variant: "info",
+        });
+      } catch (error) {
+        handleApiFailure(error);
+      } finally {
+        setBusyActivityId(null);
+      }
+    },
+    [
+      habitOverviewById,
+      handleApiFailure,
+      refreshHabitOverviews,
+      timezone,
+      toast,
+      upsertHabitOverview,
+    ],
   );
 
   const handleToggleStar = React.useCallback(
@@ -285,6 +461,12 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
           ),
           result.createdActivity,
         ]);
+        if (
+          activity.type === "habit" ||
+          result.createdActivity.type === "habit"
+        ) {
+          await refreshHabitOverviews();
+        }
         setSelectedActivityId(result.createdActivity.id);
         toast({
           title: "نوع فعالیت تبدیل شد",
@@ -297,7 +479,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
         setBusyActivityId(null);
       }
     },
-    [handleApiFailure, toast],
+    [handleApiFailure, refreshHabitOverviews, toast],
   );
 
   const handleArchiveToggle = React.useCallback(
@@ -313,6 +495,9 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
                 baseServerRevision: activity.serverRevision,
               });
         upsertActivity(updated);
+        if (updated.type === "habit") {
+          await refreshHabitOverviews();
+        }
         toast({
           title:
             updated.archivedAt !== null
@@ -326,7 +511,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
         setBusyActivityId(null);
       }
     },
-    [handleApiFailure, toast, upsertActivity],
+    [handleApiFailure, refreshHabitOverviews, toast, upsertActivity],
   );
 
   const handleSoftDelete = React.useCallback(
@@ -337,6 +522,9 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
           baseServerRevision: activity.serverRevision,
         });
         upsertActivity(deleted);
+        if (deleted.type === "habit") {
+          await refreshHabitOverviews();
+        }
         if (activeTab !== "archived_deleted") {
           setSelectedActivityId(null);
           closeInspector();
@@ -352,7 +540,14 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
         setBusyActivityId(null);
       }
     },
-    [activeTab, closeInspector, handleApiFailure, toast, upsertActivity],
+    [
+      activeTab,
+      closeInspector,
+      handleApiFailure,
+      refreshHabitOverviews,
+      toast,
+      upsertActivity,
+    ],
   );
 
   const handleRestore = React.useCallback(
@@ -363,6 +558,9 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
           baseServerRevision: activity.serverRevision,
         });
         upsertActivity(restored);
+        if (restored.type === "habit") {
+          await refreshHabitOverviews();
+        }
         toast({
           title: "فعالیت بازیابی شد",
           description: `«${restored.title}» به فهرست فعال بازگشت.`,
@@ -374,7 +572,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
         setBusyActivityId(null);
       }
     },
-    [handleApiFailure, toast, upsertActivity],
+    [handleApiFailure, refreshHabitOverviews, toast, upsertActivity],
   );
 
   const selectedActivity = React.useMemo(
@@ -407,9 +605,11 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
             key={activity.id}
             activity={activity}
             todayIso={todayIso}
+            habitOverview={habitOverviewById[activity.id] ?? null}
             catalog={catalog}
             isMutating={busyActivityId === activity.id}
             onUpdateActivity={handleUpdateActivity}
+            onHabitOverviewChange={upsertHabitOverview}
             onConvertType={handleConvertType}
             onArchiveToggle={handleArchiveToggle}
             onSoftDelete={handleSoftDelete}
@@ -422,6 +622,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
     [
       busyActivityId,
       catalog,
+      habitOverviewById,
       handleArchiveToggle,
       handleConvertType,
       handleRestore,
@@ -429,6 +630,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       handleUpdateActivity,
       loadWorkspaceData,
       todayIso,
+      upsertHabitOverview,
     ],
   );
 
@@ -451,18 +653,14 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
   );
 
   const heroStats = React.useMemo(
-    () => getTodayProgressStats(activities, todayIso),
-    [activities, todayIso],
+    () => getTodayProgressStats(activities, todayIso, habitOverviewById),
+    [activities, habitOverviewById, todayIso],
   );
 
   const filteredActivities = React.useMemo(() => {
     return activities.filter((item) => {
       if (activeTab === "my_day") {
-        return (
-          isActiveActivity(item) &&
-          todayIso !== null &&
-          item.plannedForDate === todayIso
-        );
+        return isActivityInMyDay(item, todayIso);
       }
       if (activeTab === "all_open") {
         return isActiveActivity(item) && item.completionState === "open";
@@ -583,6 +781,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
                     <TodayActivityCard
                       key={activity.id}
                       activity={activity}
+                      habitOverview={habitOverviewById[activity.id] ?? null}
                       isSelected={
                         isOpen && selectedActivityId === activity.id
                       }
@@ -590,6 +789,12 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
                       isBusy={busyActivityId === activity.id}
                       onSelect={handleSelectActivity}
                       onToggleComplete={handleToggleComplete}
+                      onHabitCheckin={(item, completed) =>
+                        void handleHabitCheckin(item, completed)
+                      }
+                      onHabitClearToday={(item) =>
+                        void handleHabitClearToday(item)
+                      }
                       onToggleStar={handleToggleStar}
                       onToggleMyDay={handleToggleMyDay}
                       onUnarchive={handleArchiveToggle}
