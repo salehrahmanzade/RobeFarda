@@ -69,7 +69,7 @@ export interface ChangeLogRepository {
  * Atomic transaction boundary for all application mutations and consistent reads.
  */
 export interface UnitOfWork {
-  execute<T>(fn: (repos: RepositoryRegistry) => Promise<T>): Promise<T>;
+  execute<T>(fn: (repos: RepositoryRegistry) => Promise<T>, options?: { consistentRead: boolean }): Promise<T>;
 }
 
 export interface UseCaseDeps {

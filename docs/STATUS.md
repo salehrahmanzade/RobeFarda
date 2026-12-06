@@ -1,7 +1,7 @@
 # LifeOS — Live Engineering Status
 
 **Last Updated:** 2026-12-06
-**Active Phase:** `Phase 2 (Execution & Planning) — Complete` → **Next:** `Phase 3 (Progress & Living World v1)`
+**Active Phase:** `Phase 3 (Progress & Living World v1) — Complete` → **Next:** `Phase 4 (AI Brain MVP)`
 **Target Database Footprint:** `36` core tables + `2` account tables → `44` with Phase 4 AI Extension
 
 ## Architecture and account hardening
@@ -96,10 +96,32 @@ Today actions send the expected local date. The server rejects delayed writes or
 - Migration `0002_focus_time_entries` adds the active-timer uniqueness and history indexes and snapshots the available target configuration for existing habits without target history. Earlier target edits absent from the database cannot be reconstructed.
 - Phase 2 verification covers all four slices. TypeScript, ESLint, the production build and **184 tests across 28 files** passed, including live PostgreSQL tests for account boundaries, timer concurrency, actual time vs reservations, habit target continuity and leap-year reports.
 
-## 8. Exact Next Step & Roadmap Milestones
+## 8. Phase 3 — Knowledge Hub and Living World v1
 
-- **Immediate Next Step:** Build Phase 3's Knowledge Hub and Living World from the existing goal, roadmap and milestone progress model.
-- **Phase 3 — Progress & Living World v1:** Progress Landscape & Domain Graph v1 (road, stations, milestone flags, green growth visualization backed by `ProgressEngine`).
+- Open `/knowledge` from the navigation or “نمای سرزمین” on a goal. Terrain, ordered route lists and an explorable domain graph share one authenticated projection. Graph search includes independent nodes, with life-area and status filters, branch disclosure and focus navigation.
+- The summit, routes, stations and flags read the same ProgressEngine used by the rest of the app. Each route grows vegetation at the documented thresholds of 0, 40 and 85 percent. A project shared by two milestones appears at both locations. Its identity, status and contribution to automatic goal progress remain canonical.
+- The inspector shows real neighbors, calculation mode, status and next open activity. Completing an open task or todo uses the existing revision-checked Activity API. The world refreshes after the write, on foreground return and on a 30-second visible-tab poll. A user-scoped change-log and habit-local-day token avoids rebuilding an unchanged world.
+- PostgreSQL supplies a repeatable-read snapshot. Entity labels, edges and progress are consistent across concurrent edits. Invalid weights are surfaced on affected nodes. No schema migration is necessary. The v1 reader loads one account's graph per changed snapshot. Benchmark larger accounts before choosing a root-scoped or paginated projection.
+- TypeScript, ESLint, production build and all 196 tests across 30 files passed. Authenticated PostgreSQL tests cover shared activity deduplication, invalid weights, tenant boundaries, tombstones and habit-local midnight. A production Chromium check exercised a two-route goal at widths from 375 to 1440 px, activity completion, progress propagation, graph traversal, mobile sheets, reduced motion and both themes.
+
+<details>
+<summary>Living World illustration sources</summary>
+
+The built-in ImageGen tool produced original artwork. The optimized assets are in `public/world/`. The UI adds all roads, progress, interactive labels and markers at runtime.
+
+**Terrain prompt**
+
+Landscape only, landscape 3:2, premium illustrated 2.5D alpine valley for a Persian personal goal roadmap. Beautiful sunlit painterly miniature, atmospheric sage and teal mountain layers, distinctive illuminated rocky summit at 75% width 20% height, misty pale blue sky, sunlit green grassy open stepped meadows winding up from lower left foreground to upper right, a clear turquoise river in the lower valley, tiny wooden bridge, framing spruce forests, small wildflowers and detailed rocks. Sophisticated art direction, hillside detail strongest at edges, broad open middle for overlaying real route lines and station buttons. Stable elevated camera. No people, text, buildings with text, flags, icons, UI, panels or markers. Hopeful morning light.
+
+**Vegetation prompt**
+
+A botanical game-environment sprite sheet with exactly three isolated vegetation clusters arranged in three equal-width columns centered at x=16.7%, 50%, 83.3%, on a genuinely transparent background. Wide horizontal canvas. Lots of empty transparent space between objects, all fully inside their own third. LEFT: tiny seedling, two vivid green leaves with a few grass blades. CENTER: a miniature young alpine pine tree on a tuft of grass, soft foliage. RIGHT: lush pair of small leafy alpine trees beside a modest patch of white and golden meadow flowers. Three-quarter aerial view, warm sunlight from upper left, sophisticated tactile painted 2.5D alpine valley illustration. A little contact shadow at the foot of each plant only. All three cluster bases aligned at same height. No tiles, no disks, no pedestals, no frames, no symbols, no text or UI.
+
+</details>
+
+## 9. Exact Next Step & Roadmap Milestones
+
+- **Immediate Next Step:** Begin the Phase 4 provider and read-only context slice with the authenticated account boundary and allowlisted tools.
 - **Phase 4 — AI Brain MVP:** `+6` AI tables (`44` including account tables), Gemini/OpenAI adapters, AES-256-GCM secrets, Index-first Context, Single-flight queue, SSE streaming, Proposals + Ghost Preview + Audit Undo.
 - **Phase 5 — Offline Sync, Multi-Client & Integrations:** `Outbox` + `Push/Pull` (`change_log.seq`) + Field-Group LWW on Web (`Dexie`), Android (`Capacitor`), Windows (`Electron` MIT), Browser Extension (`MV3 Cleanroom WXT`), Google Calendar OAuth 2.0.
 

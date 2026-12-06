@@ -450,6 +450,8 @@ export function createApiClient(config: ApiClientConfig = {}) {
         return request<TimeBlockRecord>({ method: "POST", path: `/time-blocks/${encodeURIComponent(id)}/restore`, body });
       },
     },
+    knowledge: (revision?: string, options?: ApiRequestOptions) =>
+      request<import("../contracts/knowledge").KnowledgeWorld | null>({ method: "GET", path: "/knowledge", query: { revision }, options }),
     health: (options?: ApiRequestOptions) =>
       request<HealthStatusRecord>({
         method: "GET",

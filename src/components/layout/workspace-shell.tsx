@@ -8,6 +8,8 @@ import {
   CalendarCheck2,
   CalendarDays,
   FolderKanban,
+  Mountain,
+  Menu,
   Moon,
   NotebookPen,
   PanelLeftOpen,
@@ -20,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useTheme } from "@/components/ui/theme-provider";
 import {
   Tooltip,
@@ -175,6 +178,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { href: "/planner", label: "برنامه‌ریز", Icon: CalendarDays },
   { href: "/focus", label: "تمرکز", Icon: Timer },
   { href: "/goals", label: "اهداف", Icon: Target },
+  { href: "/knowledge", label: "سرزمین من", Icon: Mountain },
   { href: "/projects", label: "پروژه‌ها", Icon: FolderKanban },
   { href: "/notes", label: "یادداشت‌ها", Icon: NotebookPen },
   { href: "/settings", label: "تنظیمات", Icon: Settings },
@@ -186,6 +190,7 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   "/planner": "برنامه‌ریز",
   "/focus": "تمرکز و زمان واقعی",
   "/goals": "اهداف و نقشه راه",
+  "/knowledge": "سرزمین من و شبکهٔ دانش",
   "/projects": "پروژه‌ها",
   "/notes": "یادداشت‌ها و صندوق ورودی",
   "/settings": "تنظیمات",
@@ -259,6 +264,7 @@ function WorkspaceShellInner({
   readonly calendarPreference: "jalali" | "gregorian";
 }) {
   const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = React.useState(false);
   const { theme, toggleTheme } = useTheme();
   const { inspector, isOpen, closeInspector, reopenInspector } = useInspector();
   const [headerMeta, setHeaderMeta] = React.useState<WorkspaceHeaderMeta>({});
@@ -454,8 +460,8 @@ function WorkspaceShellInner({
             aria-label="ناوبری موبایل"
             className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-2 py-1.5 backdrop-blur-md md:hidden"
           >
-            <div className="mx-auto grid max-w-md grid-cols-6 gap-1">
-              {NAV_ITEMS.map((item) => {
+            <div className="mx-auto grid max-w-md grid-cols-5 gap-1 pb-[env(safe-area-inset-bottom)]">
+              {NAV_ITEMS.filter(item => ["/today","/goals","/knowledge","/notes"].includes(item.href)).map((item) => {
                 const active = isRouteActive(pathname, item.href);
                 const Icon = item.Icon;
                 return (
@@ -475,6 +481,13 @@ function WorkspaceShellInner({
                   </Link>
                 );
               })}
+              <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+                <DialogTrigger asChild><button className="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px]"><Menu size={17}/>بیشتر</button></DialogTrigger>
+                <DialogContent aria-describedby={undefined}><DialogTitle>بخش‌های دیگر</DialogTitle>
+                  <nav className="mt-3 grid grid-cols-2 gap-2">{NAV_ITEMS.filter(item => !["/today","/goals","/knowledge","/notes"].includes(item.href)).map(item =>
+                    <Link key={item.href} href={item.href} onClick={()=>setMoreOpen(false)} className="flex min-h-11 items-center gap-2 rounded-xl bg-[var(--bg-subtle)] px-3"><item.Icon className="size-4"/>{item.label}</Link>)}</nav>
+                </DialogContent>
+              </Dialog>
             </div>
           </nav>
         </div>

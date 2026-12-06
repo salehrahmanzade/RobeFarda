@@ -1,0 +1,725 @@
+.hub {
+  --line: var(--border-subtle);
+  --panel: var(--bg-surface);
+  --soft: var(--bg-subtle);
+  --ink: var(--text-primary);
+  color: var(--ink);
+}
+.hub :where(button, select),
+.hub-details button {
+  cursor: pointer;
+}
+.hub
+  :where(
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible,
+    a:focus-visible,
+    [tabindex]:focus-visible
+  ),
+.hub-details button:focus-visible {
+  outline: 3px solid var(--accent-sprout);
+  outline-offset: 2px;
+}
+.hub :disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.hub-toolbar,
+.hub-toolbar > div:first-child,
+.hub-select,
+.hub-tabs,
+.hub-panel h2,
+.hub-details h3,
+.hub-stat > div,
+.hub-route-cards small,
+.hub-controls,
+.hub-controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.hub-toolbar {
+  flex-wrap: wrap;
+  margin-block-end: 1rem;
+}
+.hub-toolbar > div:first-child {
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.hub-toolbar h1 {
+  font-size: clamp(1.45rem, 3vw, 2.1rem);
+  font-weight: 760;
+  letter-spacing: -0.045em;
+}
+.hub-select {
+  color: var(--text-secondary);
+  min-width: 0;
+}
+.hub-select select {
+  max-width: min(18rem, 62vw);
+  text-overflow: ellipsis;
+}
+.hub select {
+  border-radius: 0.7rem;
+  padding: 0.4rem;
+  background: var(--panel);
+  color: var(--ink);
+  min-height: 44px;
+}
+.hub-tabs,
+.world-zoom,
+.hub-refresh {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--panel);
+}
+.hub-tabs {
+  gap: 0.15rem;
+  padding: 0.2rem;
+}
+.hub-tabs button,
+.hub-refresh,
+.world-zoom button,
+.world-base button,
+.hub-slide-nav button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  min-width: 44px;
+}
+.hub-tabs button {
+  padding-inline: 0.75rem;
+  border-radius: 0.8rem;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+.hub-tabs button[aria-pressed="true"],
+.hub-action {
+  background: var(--brand-primary);
+  color: var(--brand-primary-fg);
+}
+.hub-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 25%);
+  gap: 1rem;
+  align-items: start;
+}
+.hub-main {
+  min-width: 0;
+  display: grid;
+  gap: 0.8rem;
+}
+.hub-panel,
+.hub-details,
+.hub-empty {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.25rem;
+}
+.hub-panel {
+  padding: 1rem;
+}
+.hub-panel h2,
+.hub-details h3 {
+  font-size: 0.95rem;
+  font-weight: 720;
+  margin-block-end: 0.65rem;
+}
+.hub-panel p,
+.hub-description,
+.hub-details small {
+  color: var(--text-secondary);
+}
+.hub-panel a,
+.hub-panel[role="alert"] button {
+  text-decoration: underline;
+}
+.world-frame,
+.hub-empty {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.4rem;
+  isolation: isolate;
+}
+.world-pan {
+  height: clamp(430px, 49vw, 635px);
+  overflow: auto;
+  direction: ltr;
+  background: #b9cabe;
+}
+.world-art {
+  position: relative;
+  background: #b9cabe url("/world/alpine-valley.webp") center / 100% 100%
+    no-repeat;
+  direction: rtl;
+}
+.world-mist,
+.world-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.world-mist {
+  background: linear-gradient(
+    110deg,
+    rgba(241, 250, 246, 0.68),
+    transparent 46%
+  );
+  mask-image: linear-gradient(#000, transparent 52%);
+}
+.world-heading {
+  position: absolute;
+  left: 3%;
+  top: 4%;
+  max-width: 56%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  direction: rtl;
+  color: #17392c;
+  background: #f4faf2ed;
+  border: 1px solid #ffffffa6;
+  border-radius: 1rem;
+  padding: 0.65rem 0.9rem;
+  box-shadow: 0 3px 14px #183e281c;
+}
+.world-heading strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world-heading > div {
+  min-width: 0;
+}
+.world-heading small {
+  display: block;
+  font-size: 0.69rem;
+  color: #42584a;
+}
+.world-marker,
+.world-summit,
+.world-plant {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.world-marker {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  z-index: 2;
+}
+.world-pin,
+.world-summit span {
+  display: grid;
+  place-items: center;
+  background: #fffdf4;
+  border: 2px solid currentColor;
+  box-shadow:
+    0 3px 0 #4b5c37,
+    0 5px 12px #233d3580;
+}
+.world-pin {
+  border-radius: 50% 50% 45% 45%;
+  width: 32px;
+  height: 32px;
+}
+.world-marker[data-done="true"] .world-pin {
+  background: #dbf5db;
+}
+.world-marker:is(:hover, :focus-visible, [data-picked="true"]) {
+  z-index: 5;
+}
+.world-marker:is(:hover, :focus-visible, [data-picked="true"]) .world-pin {
+  outline: 3px solid #fff;
+}
+.world-label {
+  position: absolute;
+  bottom: 98%;
+  width: max-content;
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  border-radius: 0.7rem;
+  background: #fffdf6f5;
+  color: #20382a;
+  padding: 0.25rem 0.58rem;
+  font-size: 0.73rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px #213d3026;
+}
+.world-plant {
+  pointer-events: none;
+  width: clamp(24px, 4vw, 52px);
+  aspect-ratio: 1;
+  transform: translate(-80%, -75%);
+  background: center bottom / contain no-repeat;
+}
+.world-plant.growth-1 {
+  background-image: url("/world/sprout.webp");
+  width: 26px;
+}
+.world-plant.growth-2 {
+  background-image: url("/world/sapling.webp");
+}
+.world-plant.growth-3 {
+  background-image: url("/world/grove.webp");
+}
+.world-marker[data-kind="project"] .world-pin {
+  border-radius: 55% 45% 45% 10%;
+  box-shadow:
+    0 6px 0 -3px currentColor,
+    0 12px 0 -5px #f8edcf,
+    0 13px 5px -2px #34492fa8;
+}
+.dark .world-mist {
+  mask-image: none;
+  background:
+    linear-gradient(170deg, #12394e70, transparent 60%),
+    linear-gradient(0deg, #0a2c2933, transparent);
+}
+.world-summit {
+  left: 79%;
+  top: 14%;
+  z-index: 3;
+  color: #704717;
+  display: grid;
+  place-items: center;
+  min-width: 54px;
+}
+.world-summit span {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  border-color: #d2a957;
+  border-radius: 1.2rem;
+  padding: 0.45rem 0.6rem;
+  font-weight: 800;
+}
+.world-summit small,
+.world-base,
+.world-page {
+  background: #fcfff5f2;
+  color: #264736;
+  border-radius: 0.65rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.73rem;
+}
+.world-zoom,
+.world-base,
+.world-page {
+  position: absolute;
+  z-index: 4;
+  box-shadow: 0 2px 12px #133d2c22;
+}
+.world-zoom {
+  display: flex;
+  bottom: 0.65rem;
+  right: 0.65rem;
+  border-radius: 0.8rem;
+  overflow: hidden;
+}
+.world-page {
+  left: 0.5rem;
+  max-width: 48%;
+  min-height: 44px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.world-page.lane-0 {
+  top: 18%;
+}
+.world-page.lane-1 {
+  top: 29%;
+}
+.world-base {
+  left: 3%;
+  bottom: 2%;
+  max-width: 55%;
+  display: flex;
+  align-items: center;
+}
+.world-base button:first-child {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 700;
+}
+.hub-route-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 0.65rem;
+}
+.hub-route-cards button,
+.hub-slide,
+.hub-stat {
+  text-align: start;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  border-radius: 0.95rem;
+  padding: 0.7rem;
+}
+.hub-route-cards button[aria-pressed="true"] {
+  border-color: var(--brand-primary);
+}
+.hub-route-cards button > div,
+.hub-stat > div,
+.hub-details h3,
+.hub-slide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.hub-route-cards strong,
+.hub-detail-body h2,
+.hub-center,
+.hub-branches button,
+.hub-list span {
+  overflow-wrap: anywhere;
+}
+.hub progress,
+.hub-details progress {
+  height: 6px;
+  width: 100%;
+  border-radius: 1rem;
+  overflow: hidden;
+  accent-color: var(--brand-primary);
+  background: var(--border-subtle);
+}
+.hub progress::-webkit-progress-bar,
+.hub-details progress::-webkit-progress-bar {
+  background: var(--border-subtle);
+}
+.hub progress::-webkit-progress-value,
+.hub-details progress::-webkit-progress-value {
+  background: var(--progress-color, var(--brand-primary));
+  border-radius: 1rem;
+}
+.hub-route-cards small,
+.hub-detail-body small {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.hub-aside {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+.hub-details {
+  overflow: hidden;
+}
+.hub-cover,
+.hub-empty {
+  background:
+    linear-gradient(0deg, var(--bg-surface), transparent 64%),
+    url("/world/alpine-valley.webp") center 29% / cover;
+  height: 8.25rem;
+  display: flex;
+  align-items: flex-end;
+  padding: 1rem;
+}
+.hub-cover span,
+.hub-status {
+  border-radius: 1rem;
+  background: var(--pill-sage-bg);
+  color: var(--pill-sage-text);
+  padding: 0.12rem 0.6rem;
+  font-size: 0.78rem;
+  width: fit-content;
+}
+.hub-detail-body {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  min-width: 0;
+}
+.hub-detail-body h2 {
+  font-size: 1.3rem;
+  font-weight: 750;
+  line-height: 1.6;
+}
+.hub-detail-body h3 small {
+  margin-inline-start: auto;
+}
+.hub-description {
+  font-size: 0.87rem;
+  line-height: 1.95;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.hub-stat strong {
+  margin-inline-start: auto;
+}
+.hub-slide {
+  animation: hub-slide 0.24s ease-out;
+}
+.hub-slide > button {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+  min-height: 44px;
+}
+.hub-slide-nav {
+  display: flex;
+  flex-direction: column;
+}
+.hub-next,
+.hub-linked,
+.hub-action,
+.hub-graph-tools button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.7rem;
+}
+.hub-next,
+.hub-linked,
+.hub-graph-tools button {
+  background: var(--bg-subtle);
+}
+.hub-list li button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 50px;
+  text-align: start;
+  border-block-end: 1px solid var(--line);
+}
+.hub-list span {
+  flex: 1;
+}
+.hub-list small,
+.hub-center small {
+  display: block;
+  color: var(--text-secondary);
+}
+.hub-graph {
+  display: grid;
+  gap: 1rem;
+}
+.hub-controls {
+  flex-wrap: wrap;
+}
+.hub-controls label,
+.hub-field select,
+.hub-controls select {
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+}
+.hub-controls label {
+  padding-inline: 0.5rem;
+}
+.hub-controls input {
+  min-width: 0;
+  min-height: 44px;
+  width: 10rem;
+}
+.hub-field {
+  display: grid;
+  gap: 0.25rem;
+}
+.hub-field select {
+  width: 100%;
+}
+.hub-graph-scroll {
+  max-height: 65vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background-color: var(--soft);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.hub-network {
+  display: flex;
+  align-items: center;
+  gap: 1.25em;
+  padding: 1em;
+  min-height: 18rem;
+}
+.hub-center,
+.hub-branch button {
+  border-radius: 0.8em;
+  padding: 0.55em;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  min-height: 44px;
+}
+.hub-center {
+  flex: 0 0 32%;
+  display: grid;
+  justify-items: center;
+  gap: 0.4em;
+  border-color: var(--brand-primary);
+}
+.hub-branches {
+  flex: 1;
+  min-width: 0;
+  border-inline-start: 2px solid var(--pill-sage-bar);
+  padding-inline-start: 1em;
+}
+.hub-branch {
+  position: relative;
+  margin-block: 0.5em;
+}
+.hub-branch::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -1em;
+  top: 1.3em;
+  width: 1em;
+  border-top: 2px solid var(--pill-sage-bar);
+}
+.hub-branch > button,
+.hub-leaves {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.hub-leaves {
+  flex-wrap: wrap;
+  padding: 0.4em;
+  border-inline-start: 1px solid var(--line);
+}
+.hub-leaves button {
+  font-size: 0.82em;
+}
+.hub-graph-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.hub-empty {
+  min-height: 22rem;
+  height: auto;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: start;
+  gap: 0.55rem;
+  background-image:
+    linear-gradient(0deg, var(--bg-surface) 21%, transparent 100%),
+    url("/world/alpine-valley.webp");
+}
+.hub-empty h2 {
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+@keyframes hub-slide {
+  from {
+    opacity: 0.35;
+    transform: translateX(0.4rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.world-horizon {
+  position: absolute;
+  top: 15%;
+  left: 3%;
+  max-width: 52%;
+  min-height: 44px;
+  z-index: 2;
+  border-radius: 0.8rem;
+  padding: 0.3rem 0.6rem;
+  background: #f6fbf2ed;
+  color: #244e40;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.world-art:has(.world-horizon) .world-page.lane-0 {
+  top: 26%;
+}
+.world-art:has(.world-horizon) .world-page.lane-1 {
+  top: 37%;
+}
+.hub-slide {
+  background:
+    linear-gradient(260deg, var(--bg-surface) 52%, transparent),
+    linear-gradient(0deg, var(--bg-subtle) 6%, transparent),
+    url("/world/alpine-valley.webp") 50% 5% / cover;
+}
+@media (max-width: 1023px) {
+  .hub-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hub-aside {
+    display: none;
+  }
+  .hub-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    max-width: none;
+    max-height: 85dvh;
+    padding: 0;
+    border-radius: 1.4rem 1.4rem 0 0;
+  }
+  .hub-sheet .hub-cover {
+    height: 6rem;
+  }
+}
+@media (max-width: 600px) {
+  .hub-toolbar {
+    gap: 0.45rem;
+  }
+  .hub-toolbar > div:first-child {
+    flex-basis: 100%;
+  }
+  .hub-tabs {
+    flex: 1;
+    justify-content: space-evenly;
+  }
+  .hub-tabs button {
+    padding-inline: 0.35rem;
+  }
+  .world-pan {
+    height: 420px;
+  }
+  .world-art {
+    background-size: cover;
+    background-position: 79% center;
+  }
+  .world-heading {
+    max-width: 57%;
+    font-size: 0.85rem;
+  }
+  .world-label {
+    max-width: 5rem;
+  }
+  .world-page {
+    max-width: 45%;
+  }
+  .hub-network {
+    padding: 0.55em;
+    gap: 0.55em;
+  }
+  .hub-route-cards {
+    grid-template-columns: 1fr;
+  }
+  .hub-refresh {
+    width: 44px;
+  }
+  .hub-select select {
+    max-width: 55vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub-slide {
+    animation: none;
+  }
+}

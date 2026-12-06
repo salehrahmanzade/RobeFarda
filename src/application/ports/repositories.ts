@@ -737,10 +737,11 @@ export interface RelationRepository {
 
 // Progress snapshot loader
 export interface ProgressReaderRepository {
-  loadSnapshot(userId: string): Promise<ProgressGraphSnapshot>;
+  loadSnapshot(userId: string, now?: Date): Promise<ProgressGraphSnapshot>;
 }
 
 export interface RepositoryRegistry {
+  readonly knowledge?: import("./knowledge").KnowledgeReader;
   readonly habitTargets?: import("./habit-targets").HabitTargetRepository;
   readonly timeEntries?: import("./time-entries").TimeEntryRepository;
   readonly planner?: import("./planner").PlannerRepository;

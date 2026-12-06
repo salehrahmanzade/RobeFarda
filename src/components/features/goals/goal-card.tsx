@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Archive,
   ArchiveRestore,
@@ -427,6 +428,7 @@ export function GoalCard({
               >
                 {goal.title}
               </button>
+              {!isGoalDeleted && <Link className="rounded-lg px-2 py-1 text-xs text-[var(--brand-primary)] underline" href={"/knowledge?goalId=" + goal.id}>نمای سرزمین</Link>}
               <Badge variant={GOAL_STATUS_BADGE_VARIANT[goal.status]}>
                 {GOAL_STATUS_LABELS[goal.status]}
               </Badge>

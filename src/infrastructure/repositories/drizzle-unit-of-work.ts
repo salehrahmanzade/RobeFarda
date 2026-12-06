@@ -28,11 +28,13 @@ import {
 } from "./drizzle-recurrence.repository";
 import { createDrizzleRelationRepository } from "./drizzle-relations.repository";
 import type { DbExecutor } from "./repository-helpers";
+import { createKnowledgeReader } from "./drizzle-knowledge-reader";
 
 export function createDrizzleRepositoryRegistry(
   executor: DbExecutor,
 ): RepositoryRegistry {
   return {
+    knowledge: createKnowledgeReader(executor),
     habitTargets: createDrizzleHabitTargetRepository(executor),
     timeEntries: createDrizzleTimeEntryRepository(executor),
     planner: createDrizzlePlannerRepository(executor),
@@ -58,11 +60,11 @@ export function createDrizzleRepositoryRegistry(
 export class DrizzleUnitOfWork implements UnitOfWork {
   constructor(private readonly db: LifeOsDatabase) {}
 
-  async execute<T>(fn: (repos: RepositoryRegistry) => Promise<T>): Promise<T> {
+  async execute<T>(fn: (repos: RepositoryRegistry) => Promise<T>, options?: { consistentRead: boolean }): Promise<T> {
     return this.db.transaction(async (tx) => {
       // Every repository in this callback shares the same transaction, including change_log writes.
       const repos = createDrizzleRepositoryRegistry(tx);
       return fn(repos);
-    });
+    }, options?.consistentRead ? { isolationLevel: "repeatable read", accessMode: "read only" } : undefined);
   }
 }

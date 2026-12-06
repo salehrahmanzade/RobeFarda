@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, between, eq, isNull } from "drizzle-orm";
+import { addDaysToIsoDate, formatLocalIsoDate } from "../../shared/date-time";
 import type { ProgressReaderRepository } from "../../application/ports";
 import type {
   ActivityType,
@@ -14,6 +15,7 @@ import type {
 import {
   type ProgressGraphSnapshot,
   evaluateHabitSummary,
+  HABIT_PROGRESS_LOOKBACK_DAYS,
 } from "../../domain/policies";
 import {
   activities,
@@ -36,7 +38,7 @@ export function createDrizzleProgressReaderRepository(
   executor: DbExecutor,
 ): ProgressReaderRepository {
   return {
-    async loadSnapshot(userId): Promise<ProgressGraphSnapshot> {
+    async loadSnapshot(userId, now = new Date()): Promise<ProgressGraphSnapshot> {
       const goalRows = await executor
         .select({
           id: goals.id,
@@ -112,9 +114,11 @@ export function createDrizzleProgressReaderRepository(
         .where(and(eq(activities.userId, userId), isNull(activities.deletedAt)));
 
       const habitRows = activityRows.filter((row) => row.type === "habit");
-      const habitActivityIds = habitRows.map((row) => row.id);
+      // The union of all local 30-day windows fits within this UTC envelope.
+      // The policy still evaluates each habit against its own exact local dates.
+      const utcToday = formatLocalIsoDate(now, "UTC");
       const checkinRows =
-        habitActivityIds.length === 0
+        habitRows.length === 0
           ? []
           : await executor
               .select()
@@ -122,7 +126,7 @@ export function createDrizzleProgressReaderRepository(
               .where(
                 and(
                   eq(habitCheckins.userId, userId),
-                  inArray(habitCheckins.activityId, habitActivityIds),
+                  between(habitCheckins.occurrenceDate, addDaysToIsoDate(utcToday, -HABIT_PROGRESS_LOOKBACK_DAYS), addDaysToIsoDate(utcToday, 1)),
                   isNull(habitCheckins.deletedAt),
                 ),
               )
@@ -139,7 +143,6 @@ export function createDrizzleProgressReaderRepository(
         }
       }
 
-      const now = new Date();
       const habitProgressByActivityId: Record<string, number> = {};
       for (const habitRow of habitRows) {
         const summary = evaluateHabitSummary({

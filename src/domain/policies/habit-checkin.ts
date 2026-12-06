@@ -84,7 +84,7 @@ export interface EvaluateHabitSummaryInput {
 }
 
 const DEFAULT_SUMMARY_WINDOW_DAYS = 14;
-const PROGRESS_LOOKBACK_DAYS = 30;
+export const HABIT_PROGRESS_LOOKBACK_DAYS = 30;
 
 const WEEKDAY_TOKEN_TO_INDEX: Readonly<Record<string, number>> = {
   sun: 0,
@@ -516,7 +516,7 @@ function computeRollingPeriodProgress(
 ): number {
   const rollingMinStart = addDaysToIsoDate(
     todayIso,
-    -(PROGRESS_LOOKBACK_DAYS - 1),
+    -(HABIT_PROGRESS_LOOKBACK_DAYS - 1),
   );
 
   let earliestCheckinInWindow: string | null = null;
