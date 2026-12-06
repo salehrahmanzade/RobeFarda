@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import * as React from "react";
 import {
   Archive,
@@ -594,6 +596,11 @@ export function TodayActivityInspector({
           <Separator />
         </>
       ) : null}
+
+      {!isDeleted && <Link href={`/focus?activityId=${activity.id}`}
+        className="inline-flex rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-sm font-medium hover:bg-[var(--bg-subtle)]">
+        تمرکز و ثبت زمان واقعی
+      </Link>}
 
       {/* Text Properties (Title + Description) */}
       <ActivityTextDraftForm

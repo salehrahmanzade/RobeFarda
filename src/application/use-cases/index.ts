@@ -9,3 +9,4 @@ export * from "./activities";
 export * from "./notes";
 export * from "./relations";
 export * from "./planner";
+export * from "./time-entries";

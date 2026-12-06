@@ -1,7 +1,7 @@
 # LifeOS — Live Engineering Status
 
 **Last Updated:** 2026-12-06
-**Active Phase:** `Phase 2 (Slice 3: Daily/Weekly Planner & TimeBlock) — Complete` → **Next:** `Phase 2 (TimeEntry & Forest Focus Timer)`
+**Active Phase:** `Phase 2 (Execution & Planning) — Complete` → **Next:** `Phase 3 (Progress & Living World v1)`
 **Target Database Footprint:** `36` core tables + `2` account tables → `44` with Phase 4 AI Extension
 
 ## Architecture and account hardening
@@ -9,7 +9,7 @@
 - Migration `0001_accounts` adds credential hashes, sessions and auth attempt counters. Web registration, sign-in, sign-out and profile editing use the account API. The test user header has no authority outside test mode. Existing personal records keep their owner ID and are adopted locally via `auth:adopt-personal`.
 - Goals and Projects batch their relation reads. Goal creation with its initial links rolls back as one unit. Progress lists index each snapshot once. Today fetches day and open subsets and loads inactive records on demand. Workspace date uses the profile timezone.
 - Sorted lists accept `cursor` plus `cursorId` for stable pagination across equal ranks. Existing change-log writers serialize cursor allocation by user until commit. Sync bootstrap, retention and field-group reconciliation still require Phase 5 work.
-- Open work includes `habit_target_versions` (`EXCLUDE USING gist` UI/use cases), query plans on longitudinal data, scoping Progress snapshots by root, dedicated native credentials and production account recovery and email verification. See [ADR-006](adr/ADR-006-account-boundary-and-client-growth.md).
+- Open work includes query plans on longitudinal data, scoping Progress snapshots by root, dedicated native credentials and production account recovery and email verification. See [ADR-006](adr/ADR-006-account-boundary-and-client-growth.md).
 
 ---
 
@@ -88,10 +88,17 @@ Today actions send the expected local date. The server rejects delayed writes or
 - Timed reservations use half-open UTC intervals. All-day reservations use civil dates in the block's stored timezone so they stay on the chosen calendar day when the owner's display timezone changes. Overlaps are displayed and allowed.
 - Verified with TypeScript, ESLint, a production build, and **180 tests across 27 files**. The live PostgreSQL API suite covers authorization, concurrent edits, lifecycle, DST and recurring activity projection. No new migration was needed.
 
-## 7. Exact Next Step & Roadmap Milestones
+## 7. Phase 2 — Vertical Slice 4: Actual Time, Focus and Habit Targets
 
-- **Immediate Next Step:** Implement `TimeEntry` and the Forest Focus Timer for actual time spent. Keep recorded sessions separate from planner reservations.
-- **Remaining Phase 2 Slices:** `TimeEntry` & Forest Focus Timer and `habit_target_versions` management UI.
+- `/focus` and the Today activity inspector provide manual time entry, a stopwatch and a Forest-style countdown. PostgreSQL persists one active timer per account. Reloading the page resumes the display from its stored start time. The target is a countdown checkpoint and explicit stop records actual elapsed time. Ending early records a focus session as abandoned while keeping the elapsed time in history.
+- TimeEntry history supports filtering by activity, manual corrections, notes, soft delete and restore. Session mutations use revision checks and write the change log in the same transaction. Starting and stopping can be retried without creating a duplicate entry. Planner reservations and activity schedule fields are independent of TimeEntry.
+- Habit target changes apply from the habit's current local date. Same-day changes revise that day's version. Changes on later dates close the prior period and open a new one. The inspector shows the target in effect on the selected date and reports monthly and yearly Jalali check-ins using the existing habit day status rules.
+- Migration `0002_focus_time_entries` adds the active-timer uniqueness and history indexes and snapshots the available target configuration for existing habits without target history. Earlier target edits absent from the database cannot be reconstructed.
+- Phase 2 verification covers all four slices. TypeScript, ESLint, the production build and **184 tests across 28 files** passed, including live PostgreSQL tests for account boundaries, timer concurrency, actual time vs reservations, habit target continuity and leap-year reports.
+
+## 8. Exact Next Step & Roadmap Milestones
+
+- **Immediate Next Step:** Build Phase 3's Knowledge Hub and Living World from the existing goal, roadmap and milestone progress model.
 - **Phase 3 — Progress & Living World v1:** Progress Landscape & Domain Graph v1 (road, stations, milestone flags, green growth visualization backed by `ProgressEngine`).
 - **Phase 4 — AI Brain MVP:** `+6` AI tables (`44` including account tables), Gemini/OpenAI adapters, AES-256-GCM secrets, Index-first Context, Single-flight queue, SSE streaming, Proposals + Ghost Preview + Audit Undo.
 - **Phase 5 — Offline Sync, Multi-Client & Integrations:** `Outbox` + `Push/Pull` (`change_log.seq`) + Field-Group LWW on Web (`Dexie`), Android (`Capacitor`), Windows (`Electron` MIT), Browser Extension (`MV3 Cleanroom WXT`), Google Calendar OAuth 2.0.

@@ -15,6 +15,13 @@
       "when": 1796422896883,
       "tag": "0001_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796520076895,
+      "tag": "0002_focus_time_entries",
+      "breakpoints": true
     }
   ]
 }

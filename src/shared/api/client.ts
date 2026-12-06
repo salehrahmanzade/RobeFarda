@@ -16,6 +16,7 @@ import type {
   CreateRoadmapInput,
   CreateTagInput,
   CreateTimeBlockInput,
+  CreateTimeEntryInput,
   CreateVisionInput,
   DeleteHabitCheckinInput,
   EditRecurringFollowingInput,
@@ -26,6 +27,9 @@ import type {
   HabitDaySummaryDto,
   HabitOverviewDto,
   HabitOverviewQueryInput,
+  HabitReportDto,
+  HabitReportQueryInput,
+  HabitTargetVersionDto,
   LifeAreaDto,
   LifeAreaQuery,
   LinkRelationInput,
@@ -54,6 +58,10 @@ import type {
   TagDto,
   TagQuery,
   TimeBlockDto,
+  TimeEntriesDto,
+  TimeEntryDto,
+  TimeEntryActionInput,
+  TimeEntryQueryInput,
   UnlinkRelationInput,
   UpdateActivityInput,
   UpdateActivityStepInput,
@@ -109,10 +117,13 @@ export type ActivityRecord = JsonSerialized<ActivityDto>;
 export type PlannerRecord = JsonSerialized<PlannerDto>;
 export type PlannerTimeBlockRecord = JsonSerialized<PlannerTimeBlockDto>;
 export type TimeBlockRecord = JsonSerialized<TimeBlockDto>;
+export type TimeEntryRecord = JsonSerialized<TimeEntryDto>;
+export type TimeEntriesRecord = JsonSerialized<TimeEntriesDto>;
 export type ActivityStepRecord = JsonSerialized<ActivityStepDto>;
 export type HabitCheckinRecord = JsonSerialized<HabitCheckinDto>;
 export type HabitDaySummaryRecord = JsonSerialized<HabitDaySummaryDto>;
 export type HabitOverviewRecord = JsonSerialized<HabitOverviewDto>;
+export type HabitTargetVersionRecord = JsonSerialized<HabitTargetVersionDto>;
 export type RecurringActivityGroupRecord =
   JsonSerialized<RecurringActivityGroupDto>;
 export type RecurrenceRuleVersionRecord =
@@ -400,6 +411,23 @@ export function createApiClient(config: ApiClientConfig = {}) {
   }
 
   return {
+    timeEntries: {
+      list(query: TimeEntryQueryInput = {}, options?: ApiRequestOptions) {
+        return request<TimeEntriesRecord>({ method: "GET", path: "/time-entries", query, options });
+      },
+      create(body: CreateTimeEntryInput) {
+        return request<TimeEntryRecord>({ method: "POST", path: "/time-entries", body });
+      },
+      action(id: string, body: TimeEntryActionInput) {
+        return request<TimeEntryRecord>({ method: "PATCH", path: `/time-entries/${encodeURIComponent(id)}`, body });
+      },
+      softDelete(id: string, body: RevisionActionInput) {
+        return request<TimeEntryRecord>({ method: "DELETE", path: `/time-entries/${encodeURIComponent(id)}`, body });
+      },
+      restore(id: string, body: RevisionActionInput) {
+        return request<TimeEntryRecord>({ method: "POST", path: `/time-entries/${encodeURIComponent(id)}/restore`, body });
+      },
+    },
     planner: {
       get(query: PlannerQueryInput, options?: ApiRequestOptions) {
         return request<PlannerRecord>({ method: "GET", path: "/planner", query, options });
@@ -563,6 +591,16 @@ export function createApiClient(config: ApiClientConfig = {}) {
         UpdateActivityInput
       >("/activities"),
 
+      habitTargets(id: string, options?: ApiRequestOptions) {
+        return request<readonly HabitTargetVersionRecord[]>({
+          method: "GET", path: `/activities/${encodeURIComponent(id)}/habit-targets`, options,
+        });
+      },
+      habitReport(id: string, query: HabitReportQueryInput, options?: ApiRequestOptions) {
+        return request<HabitReportDto>({
+          method: "GET", path: `/activities/${encodeURIComponent(id)}/habit-report`, query, options,
+        });
+      },
       convertType: (
         id: string,
         input: ConvertActivityTypeInput,

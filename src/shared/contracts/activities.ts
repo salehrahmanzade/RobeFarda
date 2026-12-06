@@ -24,6 +24,31 @@ export const habitMeasurementSchema = z.enum([
   "quantity",
   "duration",
 ]);
+const habitTargetValueSchema = z.number().refine(isValidHabitRecordedValue, "Expected a nonnegative value with at most three decimal places").nullable();
+
+export const habitTargetVersionDtoSchema = z.object({
+  id: uuidSchema, userId: uuidSchema, activityId: uuidSchema, effectiveFrom: isoDateSchema,
+  effectiveTo: isoDateSchema.nullable(), measurement: habitMeasurementSchema, targetValue: habitTargetValueSchema,
+  unit: z.string().nullable(), createdAt: z.date(), updatedAt: z.date(), deletedAt: z.date().nullable(), serverRevision: serverRevisionSchema,
+});
+export type HabitTargetVersionDto = z.infer<typeof habitTargetVersionDtoSchema>;
+export const habitReportQuerySchema = z.strictObject({
+  date: isoDateSchema,
+  view: z.enum(["month", "year"]).default("month"),
+});
+export type HabitReportQueryInput = z.input<typeof habitReportQuerySchema>;
+export type HabitReportDto = {
+  readonly fromDate: string;
+  readonly throughDate: string;
+  readonly completed: number;
+  readonly missed: number;
+  readonly completionRate: number;
+  readonly months: readonly {
+    readonly month: number;
+    readonly completed: number;
+    readonly missed: number;
+  }[];
+};
 
 export const createActivitySchema = z.object({
   title: z.string().trim().min(1).max(240),
@@ -41,7 +66,7 @@ export const createActivitySchema = z.object({
   habitScheduleRule: z.record(z.string(), z.unknown()).nullable().optional(),
   habitTimezone: ianaTimeZoneSchema.nullable().optional(),
   habitMeasurement: habitMeasurementSchema.nullable().optional(),
-  habitTargetValue: z.number().nonnegative().nullable().optional(),
+  habitTargetValue: habitTargetValueSchema.optional(),
   habitTargetUnit: z.string().trim().min(1).max(32).nullable().optional(),
   habitAdviceTime: timeOfDaySchema.nullable().optional(),
 });
@@ -63,7 +88,7 @@ export const updateActivitySchema = z.object({
   habitScheduleRule: z.record(z.string(), z.unknown()).nullable().optional(),
   habitTimezone: ianaTimeZoneSchema.nullable().optional(),
   habitMeasurement: habitMeasurementSchema.nullable().optional(),
-  habitTargetValue: z.number().nonnegative().nullable().optional(),
+  habitTargetValue: habitTargetValueSchema.optional(),
   habitTargetUnit: z.string().trim().min(1).max(32).nullable().optional(),
   habitAdviceTime: timeOfDaySchema.nullable().optional(),
   baseServerRevision: baseServerRevisionSchema,

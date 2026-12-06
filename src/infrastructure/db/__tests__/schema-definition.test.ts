@@ -150,8 +150,9 @@ describe("PostgreSQL v0.2.0 Drizzle schema & migration definitions", () => {
     expect(journal.entries[0]?.tag).toBe("0000_init_v0_2_0");
 
     const migrations = readMigrationFiles({ migrationsFolder: MIGRATIONS_DIR });
-    expect(migrations).toHaveLength(2);
+    expect(migrations).toHaveLength(journal.entries.length);
     expect(migrations[0]?.sql.length).toBeGreaterThanOrEqual(50);
+    expect(migrations.at(-1)?.sql.join("\n")).toContain("uq_time_entries_running_user");
   });
 
   it("defines deterministic seed constants for personal user and 5 Persian system life areas", () => {

@@ -7,6 +7,7 @@ import {
   ConflictError,
   InvariantViolationError,
   NotFoundError,
+  ValidationError,
 } from "../../../domain/errors";
 import {
   assertCanRecordHabitCheckin,
@@ -17,17 +18,21 @@ import {
   computeNextRevision,
   evaluateHabitSummary,
   getHabitTodayIso,
+  resolveHabitTimezone,
 } from "../../../domain/policies";
+import { getHabitReportMonths, summarizeHabitReport } from "../../../domain/policies/habit-report";
 import {
   type DeleteHabitCheckinInput,
   type HabitOverviewDto,
   type HabitOverviewQueryInput,
+  type HabitReportQueryInput,
   type ListHabitCheckinsQueryInput,
   type RecordHabitCheckinInput,
   type RevisionActionInput,
   MAX_HABIT_WINDOW_DAYS,
   deleteHabitCheckinSchema,
   habitOverviewQuerySchema,
+  habitReportQuerySchema,
   listHabitCheckinsQuerySchema,
   recordHabitCheckinSchema,
 } from "../../../shared/contracts";
@@ -59,6 +64,32 @@ export interface RecordHabitCheckinResult {
 export interface ListHabitCheckinsResult {
   readonly checkins: readonly HabitCheckin[];
   readonly overview: HabitOverviewDto;
+}
+
+export async function getHabitReport(
+  deps: UseCaseDeps, userId: string, id: string, query: HabitReportQueryInput, fallbackTimezone?: string,
+) {
+  const owner = requireUserId(userId);
+  const activityId = requireEntityId(id);
+  const { date, view } = parseInput(habitReportQuerySchema, query);
+  const { uow, now } = resolveDeps(deps);
+  return uow.execute(async (repos) => {
+    const habit = assertHabitActivity(await repos.activities.findById(owner, activityId), activityId);
+    const timezone = resolveHabitTimezone(habit, fallbackTimezone);
+    const today = formatLocalIsoDate(now(), timezone);
+    let ranges: ReturnType<typeof getHabitReportMonths>;
+    try {
+      ranges = getHabitReportMonths(date, view);
+    } catch (cause) {
+      throw new ValidationError("Date is outside the supported Jalali report calendar", { cause });
+    }
+    const earliest = ranges[0]!.fromDate;
+    const latest = ranges.at(-1)!.throughDate;
+    const checkins = earliest <= today ? await requireHabitCheckinRepo(repos).listByActivity(owner, activityId, {
+      fromDate: earliest, toDate: latest < today ? latest : today,
+    }) : [];
+    return summarizeHabitReport(habit, timezone, today, checkins, ranges);
+  });
 }
 
 function requireHabitCheckinRepo(

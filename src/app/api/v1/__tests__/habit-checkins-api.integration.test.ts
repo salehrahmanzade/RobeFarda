@@ -16,6 +16,7 @@ import {
   changeLog,
   goals,
   habitCheckins,
+  habitTargetVersions,
 } from "@/infrastructure/db/schema";
 import { getHabitTodayIso } from "@/domain/policies";
 import {
@@ -141,6 +142,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL && !process.env.DATABASE_URL)(
         await db
           .delete(habitCheckins)
           .where(inArray(habitCheckins.userId, createdUserIds));
+        await db.delete(habitTargetVersions).where(inArray(habitTargetVersions.userId, createdUserIds));
         await db.delete(activities).where(inArray(activities.userId, createdUserIds));
         await db.delete(goals).where(inArray(goals.userId, createdUserIds));
         await db.delete(appUsers).where(inArray(appUsers.id, createdUserIds));

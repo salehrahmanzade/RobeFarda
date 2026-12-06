@@ -67,6 +67,7 @@ import {
   goalLifeAreas,
   goalVisions,
   goals,
+  habitTargetVersions,
   lifeAreas,
   milestones,
   noteGoals,
@@ -164,6 +165,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL && !process.env.DATABASE_URL)(
         await db
           .delete(activitySteps)
           .where(inArray(activitySteps.userId, createdUserIds));
+        await db.delete(habitTargetVersions).where(inArray(habitTargetVersions.userId, createdUserIds));
         await db.delete(activities).where(inArray(activities.userId, createdUserIds));
         await db.delete(projects).where(inArray(projects.userId, createdUserIds));
         await db.delete(milestones).where(inArray(milestones.userId, createdUserIds));

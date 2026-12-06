@@ -741,6 +741,8 @@ export interface ProgressReaderRepository {
 }
 
 export interface RepositoryRegistry {
+  readonly habitTargets?: import("./habit-targets").HabitTargetRepository;
+  readonly timeEntries?: import("./time-entries").TimeEntryRepository;
   readonly planner?: import("./planner").PlannerRepository;
   readonly lifeAreas: LifeAreaRepository;
   readonly tags: TagRepository;

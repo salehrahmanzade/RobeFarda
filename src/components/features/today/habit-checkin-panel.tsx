@@ -45,6 +45,8 @@ import {
   isValidIsoDate,
 } from "@/shared/date-time";
 import { cn } from "@/shared/utils/cn";
+import { HabitTargetEditor } from "./habit-target-editor";
+import { HabitPeriodReport } from "./habit-period-report";
 import {
   getBackfillFormStateForDate,
   validateHabitRecordedValueInput,
@@ -653,6 +655,12 @@ export function HabitCheckinPanel({
 
   return (
     <div className="space-y-4">
+      {activity.deletedAt === null && <HabitTargetEditor key={`${activity.id}/${activity.serverRevision}`}
+        activity={activity} timezone={effectiveTimezone} selectedDate={backfillDate || effectiveTodayIso}
+        readOnly={isMutating || activity.archivedAt !== null} onSaved={onNeedRefresh} />}
+      {activity.deletedAt === null && isValidIsoDate(backfillDate || effectiveTodayIso) &&
+        <HabitPeriodReport id={activity.id} timezone={effectiveTimezone} date={backfillDate || effectiveTodayIso}
+          overview={activeOverview} />}
       {/* Today Check-in Controls */}
       <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

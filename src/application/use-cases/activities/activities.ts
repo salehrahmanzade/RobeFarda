@@ -30,6 +30,7 @@ import {
 } from "../../../shared/contracts";
 import { assertValidIanaTimeZone } from "../../../shared/date-time";
 import type { UseCaseDeps } from "../../ports";
+import { writeHabitTargetChanges } from "./habit-targets";
 import {
   executeArchiveEntity,
   executeUnarchiveEntity,
@@ -179,6 +180,7 @@ export async function createActivity(
     });
 
     const created = await repos.activities.create(entity);
+    const targetChanges = await writeHabitTargetChanges(repos, created, null, created.createdAt, idGenerator);
 
     await repos.changeLog.append({
       userId: validUserId,
@@ -204,9 +206,12 @@ export async function createActivity(
         habitScheduleRule: created.habitScheduleRule,
         habitTimezone: created.habitTimezone,
         habitMeasurement: created.habitMeasurement,
+        habitTargetValue: created.habitTargetValue,
+        habitTargetUnit: created.habitTargetUnit,
       }),
     });
 
+    for (const change of targetChanges) await repos.changeLog.append(change);
     return created;
   });
 }
@@ -249,7 +254,7 @@ export async function updateActivity(
   id: string,
   input: UpdateActivityInput,
 ): Promise<Activity> {
-  const { uow, now } = resolveDeps(deps);
+  const { uow, now, idGenerator } = resolveDeps(deps);
   const validUserId = requireUserId(userId);
   const validId = requireEntityId(id);
   const parsed = parseInput(updateActivitySchema, input);
@@ -365,6 +370,7 @@ export async function updateActivity(
       baseServerRevision: existing.serverRevision,
     });
 
+    const targetChanges = await writeHabitTargetChanges(repos, updated, existing, timestamp, idGenerator);
     await repos.changeLog.append({
       userId: validUserId,
       entityType: "activity",
@@ -393,6 +399,7 @@ export async function updateActivity(
       }),
     });
 
+    for (const change of targetChanges) await repos.changeLog.append(change);
     return updated;
   });
 }
@@ -623,6 +630,7 @@ export async function convertActivityType(
       timestamp,
     );
     const createdActivity = await repos.activities.create(draft);
+    const targetChanges = await writeHabitTargetChanges(repos, createdActivity, null, timestamp, idGenerator);
 
     await repos.changeLog.append({
       userId: validUserId,
@@ -655,6 +663,7 @@ export async function convertActivityType(
       }),
     });
 
+    for (const change of targetChanges) await repos.changeLog.append(change);
     return {
       previousActivity,
       createdActivity,

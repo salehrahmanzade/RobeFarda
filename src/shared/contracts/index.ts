@@ -4,5 +4,6 @@ export * from "./goals";
 export * from "./activities";
 export * from "./recurrence";
 export * from "./planner";
+export * from "./time-entries";
 export * from "./notes";
 export * from "./relations";

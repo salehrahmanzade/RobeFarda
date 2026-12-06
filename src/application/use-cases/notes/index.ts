@@ -1,3 +1,4 @@
+import { writeHabitTargetChanges } from "../activities/habit-targets";
 import {
   type Activity,
   type Note,
@@ -327,6 +328,15 @@ export async function convertNoteToActivity(
     });
 
     const createdActivity = await repos.activities.create(activityEntity);
+    const targetChanges = await writeHabitTargetChanges(repos, createdActivity, null, timestamp, idGenerator);
+
+    const nextNoteRevision = computeNextRevision(note.serverRevision);
+    const updatedNote = await repos.notes.update(validUserId, validNoteId, {
+      convertedActivityId: createdActivity.id,
+      updatedAt: timestamp,
+      serverRevision: nextNoteRevision,
+      baseServerRevision: note.serverRevision,
+    });
 
     await repos.changeLog.append({
       userId: validUserId,
@@ -348,14 +358,7 @@ export async function convertNoteToActivity(
       }),
     });
 
-    const nextNoteRevision = computeNextRevision(note.serverRevision);
-    const updatedNote = await repos.notes.update(validUserId, validNoteId, {
-      convertedActivityId: createdActivity.id,
-      updatedAt: timestamp,
-      serverRevision: nextNoteRevision,
-      baseServerRevision: note.serverRevision,
-    });
-
+    for (const change of targetChanges) await repos.changeLog.append(change);
     await repos.changeLog.append({
       userId: validUserId,
       entityType: "note",

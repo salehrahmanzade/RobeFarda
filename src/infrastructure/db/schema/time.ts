@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -99,6 +100,10 @@ export const timeEntries = pgTable(
       "chk_time_entries_ended_after_started",
       sql`${t.endedAt} IS NULL OR ${t.startedAt} IS NULL OR ${t.endedAt} >= ${t.startedAt}`,
     ),
+    uniqueIndex("uq_time_entries_running_user").on(t.userId).where(
+      sql`${t.deletedAt} IS NULL AND ${t.startedAt} IS NOT NULL AND ${t.endedAt} IS NULL AND ${t.entryKind} IN ('timer', 'focus_session')`,
+    ),
+    index("ix_time_entries_history").on(t.userId, t.createdAt, t.id).where(sql`${t.deletedAt} IS NULL`),
   ],
 );
 
