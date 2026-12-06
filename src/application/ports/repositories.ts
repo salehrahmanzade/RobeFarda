@@ -741,6 +741,7 @@ export interface ProgressReaderRepository {
 }
 
 export interface RepositoryRegistry {
+  readonly planner?: import("./planner").PlannerRepository;
   readonly lifeAreas: LifeAreaRepository;
   readonly tags: TagRepository;
   readonly visions: VisionRepository;

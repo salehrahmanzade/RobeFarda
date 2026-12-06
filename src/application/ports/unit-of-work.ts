@@ -14,6 +14,7 @@ export type CoreEntityType =
   | "habit_checkin"
   | "recurring_activity_group"
   | "recurrence_rule_version"
+  | "time_block"
   | "note";
 
 export type ChangeLogEntityType =

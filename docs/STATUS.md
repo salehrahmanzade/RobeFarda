@@ -1,7 +1,7 @@
 # LifeOS — Live Engineering Status
 
-**Last Updated:** 2026-12-05
-**Active Phase:** `Phase 2 (Slice 1: Habit Check-in) — Complete & Verified` → **Next:** `Phase 2 (Slice 2: Recurrence Engine)`
+**Last Updated:** 2026-12-06
+**Active Phase:** `Phase 2 (Slice 3: Daily/Weekly Planner & TimeBlock) — Complete` → **Next:** `Phase 2 (TimeEntry & Forest Focus Timer)`
 **Target Database Footprint:** `36` core tables + `2` account tables → `44` with Phase 4 AI Extension
 
 ## Architecture and account hardening
@@ -63,12 +63,35 @@
 
 Today actions send the expected local date. The server rejects delayed writes or deletes that cross the habit's midnight. Historical edits use an explicit date and the observed check-in ID and revision. Check-in history responses cover at most 90 calendar days, and the Backfill form can load an older date directly. Lifetime streaks still read active historical check-ins internally.
 
-## 5. Exact Next Step & Roadmap Milestones
+---
 
-- **Phase 2 Slice 1 (Habit Check-in):** **100% Complete & Verified** — Next slice is **Recurrence Engine** (do not merge with Planner/TimeBlock/Focus Timer).
-- **Immediate Next Step (`Phase 2 — Slice 2: Recurrence Engine`):**
-  1. Implement `recurring_activity_groups` + `recurrence_rule_versions` (`task`/`todo` only, Jalali & Gregorian calendars, `clamp_last_day` vs `skip`, deterministic `occurrence_key` without `rule_version`, `is_detached` + `overridden_fields` for `Only this occurrence` / `This and following` / `Stop Group`).
-- **Remaining Phase 2 Slices:** Daily/Weekly Planner & `TimeBlock` timeline; `TimeEntry` & Forest Focus Timer; `habit_target_versions` management UI.
+## 5. Phase 2 — Vertical Slice 2: Recurrence Engine (Complete)
+
+| Deliverable / Gate | Status | Verified Details |
+|---|---|---|
+| **Jalali & Gregorian Date-Time / Overflow** | **Done** | `src/shared/date-time/timezone.ts` (`resolveLocalDateTimeUtc` handling DST spring-forward gaps & fall-back earlier-instant resolution across IANA timezones) & `src/shared/date-time/recurrence.ts` (`gregorian` + `jalali` calendar math, Saturday-first vs Monday-first week indexing, `skip` vs `clamp_last_day` including leap `Esfand 30` and `Feb 29`) |
+| **Contracts, Domain Policies & Use Cases** | **Done** | `src/shared/contracts/recurrence.ts` (`task`/`todo`-only schemas + optional rule snapshot fields), `src/domain/entities/activities.ts`, `src/domain/policies/recurrence.ts` (`buildDeterministicOccurrenceKey` independent of `rule_version`, `resolveRuleVersionContext`/`buildRuleVersionSnapshot` isolating per-version `timezone`/`calendarSystem`/`monthDayOverflowPolicy`, descending-precedence `planGroupHorizonOccurrences` so earlier-boundary edits supersede later older versions), `src/application/use-cases/activities/activities.ts` (`is_detached` + `overridden_fields` on single edits and explicit user `softDeleteActivity`), `src/application/use-cases/activities/recurrence.ts` (`createRecurringGroup`, `listRecurringGroups`, `getRecurringGroup`, incremental + locked `generateRecurringOccurrences`, `editRecurringFollowing` supporting `09:00 -> 10:00 -> 09:00` rule-pruned restoration while preserving user deletes/detached/terminal/past rows and rejecting past boundaries with `422 INVALID_TIME_RANGE`, `cancelRecurringFollowing`, `stopRecurringGroup`, non-cascading `softDeleteRecurringGroup`/`restoreRecurringGroup` with atomic `change_log` writes) |
+| **Drizzle Repos, API & Live PG Tests** | **Done** | `src/infrastructure/repositories/drizzle-recurrence.repository.ts` (`lockById` using `SELECT ... FOR UPDATE`), `drizzle-execution.repositories.ts` (`listByRecurringGroup`, `listByRecurringGroupAndKeys`, `findLastSortKey`, `isDetached`/`overriddenFields`/`generatedByRuleVersion`), `src/shared/api/client.ts` (`apiClient.recurrenceGroups`), `7` REST route files under `src/app/api/v1/recurrence-groups/`, plus live PG `recurrence.integration.test.ts` (including `09->10->09`, earlier-boundary supersede, past `422` guard, timezone/calendar snapshot isolation, and concurrent `Promise.all` generation) & `recurrence-api.integration.test.ts` |
+| **Direct Mode Recurrence UI (`/today`)** | **Done** | `src/components/features/today/recurrence-helpers.ts`, `recurrence-panel.tsx` (explicit past-occurrence history guard disabling forward mutations on past items while keeping single-occurrence edits active), `today-quick-capture.tsx` («تکرارشونده» creator for `task`/`todo`), `today-activity-card.tsx` («تکراری» / «جداشده» & Jalali scheduled badge), `today-activity-inspector.tsx` («فقط همین نوبت», «این نوبت و آینده», «لغو این نوبت و آینده», «توقف گروه»), and `today-workspace.tsx` (collapsible recurring groups manager) |
+| **Verification (`typecheck`, `lint`, `test`, `build`)** | **Passed** | TypeScript, ESLint, and the production build passed. Vitest passed **`173/173` tests across `25` files**, including live PostgreSQL repository and API integration tests. |
+
+- Wall-clock occurrence keys remain unique across timezone changes during rolling generation. Rules with a count limit count each key once across versions.
+- The recurrence engine marks rows it prunes so it can restore their existing IDs when a later rule brings them back. Manual deletions remain distinct.
+- Recurrence transactions finish entity writes before appending change-log records to keep lock ordering consistent with ordinary activity writes. No schema migration was needed.
+
+---
+
+## 6. Phase 2 — Vertical Slice 3: Daily/Weekly Planner & TimeBlock
+
+- `/planner` supports Jalali day and Saturday-first week views with the account's IANA timezone. Desktop displays the timeline and mobile displays an agenda. Generated recurring occurrences appear as individual activities.
+- TimeBlock CRUD, cancellation and restoration use the existing table, scoped API requests, revision checks, and transactional `change_log` writes. A block may stand alone or link to an activity. Blocks show independently of `scheduled_at`, `due_at` and `planned_for_date`.
+- Timed reservations use half-open UTC intervals. All-day reservations use civil dates in the block's stored timezone so they stay on the chosen calendar day when the owner's display timezone changes. Overlaps are displayed and allowed.
+- Verified with TypeScript, ESLint, a production build, and **180 tests across 27 files**. The live PostgreSQL API suite covers authorization, concurrent edits, lifecycle, DST and recurring activity projection. No new migration was needed.
+
+## 7. Exact Next Step & Roadmap Milestones
+
+- **Immediate Next Step:** Implement `TimeEntry` and the Forest Focus Timer for actual time spent. Keep recorded sessions separate from planner reservations.
+- **Remaining Phase 2 Slices:** `TimeEntry` & Forest Focus Timer and `habit_target_versions` management UI.
 - **Phase 3 — Progress & Living World v1:** Progress Landscape & Domain Graph v1 (road, stations, milestone flags, green growth visualization backed by `ProgressEngine`).
 - **Phase 4 — AI Brain MVP:** `+6` AI tables (`44` including account tables), Gemini/OpenAI adapters, AES-256-GCM secrets, Index-first Context, Single-flight queue, SSE streaming, Proposals + Ghost Preview + Audit Undo.
 - **Phase 5 — Offline Sync, Multi-Client & Integrations:** `Outbox` + `Push/Pull` (`change_log.seq`) + Field-Group LWW on Web (`Dexie`), Android (`Capacitor`), Windows (`Electron` MIT), Browser Extension (`MV3 Cleanroom WXT`), Google Calendar OAuth 2.0.

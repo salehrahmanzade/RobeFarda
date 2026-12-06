@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarCheck2,
+  CalendarDays,
   FolderKanban,
   Moon,
   NotebookPen,
@@ -170,6 +171,7 @@ interface NavItem {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { href: "/today", label: "امروز", Icon: CalendarCheck2 },
+  { href: "/planner", label: "برنامه‌ریز", Icon: CalendarDays },
   { href: "/goals", label: "اهداف", Icon: Target },
   { href: "/projects", label: "پروژه‌ها", Icon: FolderKanban },
   { href: "/notes", label: "یادداشت‌ها", Icon: NotebookPen },
@@ -179,6 +181,7 @@ const NAV_ITEMS: readonly NavItem[] = [
 
 const ROUTE_TITLES: Readonly<Record<string, string>> = {
   "/today": "برنامه امروز",
+  "/planner": "برنامه‌ریز",
   "/goals": "اهداف و نقشه راه",
   "/projects": "پروژه‌ها",
   "/notes": "یادداشت‌ها و صندوق ورودی",

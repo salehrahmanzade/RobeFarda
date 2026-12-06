@@ -12,6 +12,7 @@ import {
   createDrizzleNoteRepository,
 } from "./drizzle-execution.repositories";
 import { createDrizzleHabitCheckinRepository } from "./drizzle-habit-checkins.repository";
+import { createDrizzlePlannerRepository } from "./drizzle-planner.repository";
 import {
   createDrizzleGoalRepository,
   createDrizzleMilestoneRepository,
@@ -30,6 +31,7 @@ export function createDrizzleRepositoryRegistry(
   executor: DbExecutor,
 ): RepositoryRegistry {
   return {
+    planner: createDrizzlePlannerRepository(executor),
     lifeAreas: createDrizzleLifeAreaRepository(executor),
     tags: createDrizzleTagRepository(executor),
     visions: createDrizzleVisionRepository(executor),

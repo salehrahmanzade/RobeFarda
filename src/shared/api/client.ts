@@ -15,6 +15,7 @@ import type {
   CreateRecurringGroupInput,
   CreateRoadmapInput,
   CreateTagInput,
+  CreateTimeBlockInput,
   CreateVisionInput,
   DeleteHabitCheckinInput,
   EditRecurringFollowingInput,
@@ -34,6 +35,9 @@ import type {
   MilestoneQuery,
   NoteDto,
   NoteQuery,
+  PlannerDto,
+  PlannerQueryInput,
+  PlannerTimeBlockDto,
   ProgressResponse,
   ProjectDto,
   ProjectQuery,
@@ -49,6 +53,7 @@ import type {
   StopRecurringGroupInput,
   TagDto,
   TagQuery,
+  TimeBlockDto,
   UnlinkRelationInput,
   UpdateActivityInput,
   UpdateActivityStepInput,
@@ -59,6 +64,7 @@ import type {
   UpdateProjectInput,
   UpdateRoadmapInput,
   UpdateTagInput,
+  UpdateTimeBlockInput,
   UpdateVisionInput,
   VisionDto,
   VisionQuery,
@@ -100,6 +106,9 @@ export type ProjectWithProgressRecord = ProjectRecord & {
   readonly progress: ProgressRecord;
 };
 export type ActivityRecord = JsonSerialized<ActivityDto>;
+export type PlannerRecord = JsonSerialized<PlannerDto>;
+export type PlannerTimeBlockRecord = JsonSerialized<PlannerTimeBlockDto>;
+export type TimeBlockRecord = JsonSerialized<TimeBlockDto>;
 export type ActivityStepRecord = JsonSerialized<ActivityStepDto>;
 export type HabitCheckinRecord = JsonSerialized<HabitCheckinDto>;
 export type HabitDaySummaryRecord = JsonSerialized<HabitDaySummaryDto>;
@@ -391,6 +400,28 @@ export function createApiClient(config: ApiClientConfig = {}) {
   }
 
   return {
+    planner: {
+      get(query: PlannerQueryInput, options?: ApiRequestOptions) {
+        return request<PlannerRecord>({ method: "GET", path: "/planner", query, options });
+      },
+    },
+    timeBlocks: {
+      get(id: string, options?: ApiRequestOptions) {
+        return request<TimeBlockRecord>({ method: "GET", path: `/time-blocks/${encodeURIComponent(id)}`, options });
+      },
+      create(body: CreateTimeBlockInput) {
+        return request<TimeBlockRecord>({ method: "POST", path: "/time-blocks", body });
+      },
+      update(id: string, body: UpdateTimeBlockInput) {
+        return request<TimeBlockRecord>({ method: "PATCH", path: `/time-blocks/${encodeURIComponent(id)}`, body });
+      },
+      softDelete(id: string, body: RevisionActionInput) {
+        return request<TimeBlockRecord>({ method: "DELETE", path: `/time-blocks/${encodeURIComponent(id)}`, body });
+      },
+      restore(id: string, body: RevisionActionInput) {
+        return request<TimeBlockRecord>({ method: "POST", path: `/time-blocks/${encodeURIComponent(id)}/restore`, body });
+      },
+    },
     health: (options?: ApiRequestOptions) =>
       request<HealthStatusRecord>({
         method: "GET",
