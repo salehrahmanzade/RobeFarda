@@ -7,14 +7,21 @@ import {
   formatIsoDate,
   formatJalaliDate,
   formatLocalIsoDate,
+  fromCalendarDateParts,
   getJalaliMonthDays,
   getJalaliMonthGrid,
   getLocalDateParts,
   getLocalDayBoundsUtc,
+  getMonthLengthInCalendar,
+  getWeekIndexForCalendar,
   inputDir,
   isJalaliLeapYear,
   isRtlText,
   isValidIanaTimeZone,
+  resolveLocalDateTimeUtc,
+  resolveMonthlyOccurrenceIsoDate,
+  resolveYearlyOccurrenceIsoDate,
+  toCalendarDateParts,
   toGregorian,
   toJalali,
   toLatinDigits,
@@ -270,5 +277,278 @@ describe("Jalali UI formatting, Saturday-first month grid, digits, and RTL helpe
     expect(inputDir("", "fa")).toBe("rtl");
     expect(inputDir("", "en")).toBe("ltr");
     expect(inputDir("test", "fa")).toBe("auto");
+  });
+});
+
+describe("resolveLocalDateTimeUtc across DST & historical Asia/Tehran transitions", () => {
+  it("resolves standard wall-clock times and validates inputs", () => {
+    expect(
+      resolveLocalDateTimeUtc("2024-03-20", "00:00", "Asia/Tehran").toISOString(),
+    ).toBe("2024-03-19T20:30:00.000Z");
+    expect(
+      resolveLocalDateTimeUtc("2024-03-20", "09:30:45", "Asia/Tehran").toISOString(),
+    ).toBe("2024-03-20T06:00:45.000Z");
+
+    expect(() => resolveLocalDateTimeUtc("2024-02-30", "09:00", "UTC")).toThrow(
+      RangeError,
+    );
+    expect(() => resolveLocalDateTimeUtc("2024-03-20", "24:00", "UTC")).toThrow(
+      RangeError,
+    );
+    expect(() =>
+      resolveLocalDateTimeUtc("2024-03-20", "09:00", "Invalid/Zone"),
+    ).toThrow(RangeError);
+  });
+
+  it("handles America/New_York spring-forward gaps and fall-back ambiguous times", () => {
+    // 2024-03-10: 01:59:59 EST (-05:00) -> 03:00:00 EDT (-04:00)
+    expect(
+      resolveLocalDateTimeUtc(
+        "2024-03-10",
+        "01:30",
+        "America/New_York",
+      ).toISOString(),
+    ).toBe("2024-03-10T06:30:00.000Z");
+    // Gap 02:30 -> shifts to first valid instant on/after target wall clock (03:00 EDT = 07:00Z)
+    expect(
+      resolveLocalDateTimeUtc(
+        "2024-03-10",
+        "02:30",
+        "America/New_York",
+      ).toISOString(),
+    ).toBe("2024-03-10T07:00:00.000Z");
+
+    // 2024-11-03: 01:30 occurs twice (05:30Z in EDT, 06:30Z in EST) -> earlier UTC instant
+    expect(
+      resolveLocalDateTimeUtc(
+        "2024-11-03",
+        "01:30",
+        "America/New_York",
+      ).toISOString(),
+    ).toBe("2024-11-03T05:30:00.000Z");
+  });
+
+  it("handles historical Asia/Tehran 2022 DST transitions and 2023 post-DST abolition", () => {
+    // 2022-03-22 midnight spring-forward: 00:00 -> 01:00 (+04:30) at 2022-03-21T20:30:00Z
+    expect(
+      resolveLocalDateTimeUtc(
+        "2022-03-22",
+        "00:30",
+        "Asia/Tehran",
+      ).toISOString(),
+    ).toBe("2022-03-21T20:30:00.000Z");
+
+    // 2022-09-21 fall-back: 23:30 occurs twice (19:00Z +04:30, 20:00Z +03:30) -> earlier UTC instant
+    expect(
+      resolveLocalDateTimeUtc(
+        "2022-09-21",
+        "23:30",
+        "Asia/Tehran",
+      ).toISOString(),
+    ).toBe("2022-09-21T19:00:00.000Z");
+
+    // 2023-03-22: Iran abolished DST so 00:30 exists at +03:30 -> 2023-03-21T21:00:00Z
+    expect(
+      resolveLocalDateTimeUtc(
+        "2023-03-22",
+        "00:30",
+        "Asia/Tehran",
+      ).toISOString(),
+    ).toBe("2023-03-21T21:00:00.000Z");
+  });
+});
+
+describe("Calendar recurrence helpers (Gregorian & Jalali)", () => {
+  it("converts and checks month lengths across Gregorian & Jalali", () => {
+    expect(getMonthLengthInCalendar("jalali", 1403, 12)).toBe(30);
+    expect(getMonthLengthInCalendar("jalali", 1404, 12)).toBe(29);
+    expect(getMonthLengthInCalendar("gregorian", 2024, 2)).toBe(29);
+    expect(getMonthLengthInCalendar("gregorian", 2025, 2)).toBe(28);
+
+    expect(toCalendarDateParts("2025-03-20", "jalali")).toEqual({
+      year: 1403,
+      month: 12,
+      day: 30,
+    });
+    expect(fromCalendarDateParts("jalali", 1403, 12, 30)).toBe("2025-03-20");
+    expect(toCalendarDateParts("2024-02-29", "gregorian")).toEqual({
+      year: 2024,
+      month: 2,
+      day: 29,
+    });
+    expect(fromCalendarDateParts("gregorian", 2024, 2, 29)).toBe("2024-02-29");
+  });
+
+  it("handles monthly occurrence overflow without drifting after clamping", () => {
+    // Jalali anchor: 1404-11-30 (Bahman 30). Month +1 is Esfand 1404 (29 days), Month +2 is Farvardin 1405 (31 days).
+    expect(
+      resolveMonthlyOccurrenceIsoDate({
+        calendarSystem: "jalali",
+        anchorYear: 1404,
+        anchorMonth: 11,
+        monthOffset: 1,
+        targetDay: 30,
+        monthDayOverflowPolicy: "skip",
+      }),
+    ).toBeNull();
+
+    const clampedEsfand = resolveMonthlyOccurrenceIsoDate({
+      calendarSystem: "jalali",
+      anchorYear: 1404,
+      anchorMonth: 11,
+      monthOffset: 1,
+      targetDay: 30,
+      monthDayOverflowPolicy: "clamp_last_day",
+    });
+    expect(clampedEsfand).toBe(fromCalendarDateParts("jalali", 1404, 12, 29));
+
+    // Returns to day 30 in Farvardin 1405!
+    expect(
+      resolveMonthlyOccurrenceIsoDate({
+        calendarSystem: "jalali",
+        anchorYear: 1404,
+        anchorMonth: 11,
+        monthOffset: 2,
+        targetDay: 30,
+        monthDayOverflowPolicy: "clamp_last_day",
+      }),
+    ).toBe(fromCalendarDateParts("jalali", 1405, 1, 30));
+
+    // Esfand 30 in leap year 1403 produces Esfand 30
+    expect(
+      resolveMonthlyOccurrenceIsoDate({
+        calendarSystem: "jalali",
+        anchorYear: 1403,
+        anchorMonth: 11,
+        monthOffset: 1,
+        targetDay: 30,
+        monthDayOverflowPolicy: "skip",
+      }),
+    ).toBe("2025-03-20");
+
+    // Gregorian 31st across Jan -> Feb -> Mar
+    expect(
+      resolveMonthlyOccurrenceIsoDate({
+        calendarSystem: "gregorian",
+        anchorYear: 2024,
+        anchorMonth: 1,
+        monthOffset: 1,
+        targetDay: 31,
+        monthDayOverflowPolicy: "skip",
+      }),
+    ).toBeNull();
+    expect(
+      resolveMonthlyOccurrenceIsoDate({
+        calendarSystem: "gregorian",
+        anchorYear: 2024,
+        anchorMonth: 1,
+        monthOffset: 1,
+        targetDay: 31,
+        monthDayOverflowPolicy: "clamp_last_day",
+      }),
+    ).toBe("2024-02-29");
+    expect(
+      resolveMonthlyOccurrenceIsoDate({
+        calendarSystem: "gregorian",
+        anchorYear: 2025,
+        anchorMonth: 1,
+        monthOffset: 1,
+        targetDay: 31,
+        monthDayOverflowPolicy: "clamp_last_day",
+      }),
+    ).toBe("2025-02-28");
+    expect(
+      resolveMonthlyOccurrenceIsoDate({
+        calendarSystem: "gregorian",
+        anchorYear: 2025,
+        anchorMonth: 1,
+        monthOffset: 2,
+        targetDay: 31,
+        monthDayOverflowPolicy: "clamp_last_day",
+      }),
+    ).toBe("2025-03-31");
+  });
+
+  it("handles yearly Esfand 30 and Feb 29 overflow under skip and clamp_last_day", () => {
+    expect(
+      resolveYearlyOccurrenceIsoDate({
+        calendarSystem: "jalali",
+        anchorYear: 1403,
+        yearOffset: 1,
+        targetMonth: 12,
+        targetDay: 30,
+        monthDayOverflowPolicy: "skip",
+      }),
+    ).toBeNull();
+    expect(
+      resolveYearlyOccurrenceIsoDate({
+        calendarSystem: "jalali",
+        anchorYear: 1403,
+        yearOffset: 1,
+        targetMonth: 12,
+        targetDay: 30,
+        monthDayOverflowPolicy: "clamp_last_day",
+      }),
+    ).toBe(fromCalendarDateParts("jalali", 1404, 12, 29));
+    expect(
+      resolveYearlyOccurrenceIsoDate({
+        calendarSystem: "jalali",
+        anchorYear: 1403,
+        yearOffset: 5,
+        targetMonth: 12,
+        targetDay: 30,
+        monthDayOverflowPolicy: "skip",
+      }),
+    ).toBe("2030-03-20");
+
+    expect(
+      resolveYearlyOccurrenceIsoDate({
+        calendarSystem: "gregorian",
+        anchorYear: 2024,
+        yearOffset: 1,
+        targetMonth: 2,
+        targetDay: 29,
+        monthDayOverflowPolicy: "skip",
+      }),
+    ).toBeNull();
+    expect(
+      resolveYearlyOccurrenceIsoDate({
+        calendarSystem: "gregorian",
+        anchorYear: 2024,
+        yearOffset: 1,
+        targetMonth: 2,
+        targetDay: 29,
+        monthDayOverflowPolicy: "clamp_last_day",
+      }),
+    ).toBe("2025-02-28");
+    expect(
+      resolveYearlyOccurrenceIsoDate({
+        calendarSystem: "gregorian",
+        anchorYear: 2024,
+        yearOffset: 4,
+        targetMonth: 2,
+        targetDay: 29,
+        monthDayOverflowPolicy: "skip",
+      }),
+    ).toBe("2028-02-29");
+  });
+
+  it("computes Saturday-first week index for Jalali and Monday-first for Gregorian", () => {
+    // 2024-03-22 (Fri) -> 2024-03-23 (Sat) -> 2024-03-24 (Sun) -> 2024-03-25 (Mon)
+    // Jalali week changes on Saturday (2024-03-23):
+    expect(getWeekIndexForCalendar("2024-03-23", "jalali")).toBe(
+      getWeekIndexForCalendar("2024-03-22", "jalali") + 1,
+    );
+    expect(getWeekIndexForCalendar("2024-03-24", "jalali")).toBe(
+      getWeekIndexForCalendar("2024-03-23", "jalali"),
+    );
+
+    // Gregorian week changes on Monday (2024-03-25):
+    expect(getWeekIndexForCalendar("2024-03-24", "gregorian")).toBe(
+      getWeekIndexForCalendar("2024-03-23", "gregorian"),
+    );
+    expect(getWeekIndexForCalendar("2024-03-25", "gregorian")).toBe(
+      getWeekIndexForCalendar("2024-03-24", "gregorian") + 1,
+    );
   });
 });

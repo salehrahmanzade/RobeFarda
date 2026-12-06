@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type {
   ActivityRepository,
   ActivityStepRepository,
@@ -98,6 +98,62 @@ export function createDrizzleActivityRepository(executor: DbExecutor): ActivityR
       return rows.map(mapActivityRow);
     },
 
+    async listByRecurringGroup(userId, recurringGroupId, options) {
+      const conditions = [
+        eq(activities.userId, userId),
+        eq(activities.recurringGroupId, recurringGroupId),
+      ];
+      if (!(options?.includeDeleted ?? false)) {
+        conditions.push(isNull(activities.deletedAt));
+      }
+      if (!(options?.includeArchived ?? false)) {
+        conditions.push(isNull(activities.archivedAt));
+      }
+
+      const rows = await executor
+        .select()
+        .from(activities)
+        .where(and(...conditions))
+        .orderBy(
+          asc(activities.scheduledAt),
+          sortKeyAsc(activities.sortKey),
+          asc(activities.id),
+        );
+      return rows.map(mapActivityRow);
+    },
+
+    async listByRecurringGroupAndKeys(userId, recurringGroupId, occurrenceKeys) {
+      if (occurrenceKeys.length === 0) {
+        return [];
+      }
+      const rows = await executor
+        .select()
+        .from(activities)
+        .where(
+          and(
+            eq(activities.userId, userId),
+            eq(activities.recurringGroupId, recurringGroupId),
+            inArray(activities.occurrenceKey, [...occurrenceKeys]),
+          ),
+        )
+        .orderBy(
+          asc(activities.scheduledAt),
+          sortKeyAsc(activities.sortKey),
+          asc(activities.id),
+        );
+      return rows.map(mapActivityRow);
+    },
+
+    async findLastSortKey(userId) {
+      const [row] = await executor
+        .select({ sortKey: activities.sortKey })
+        .from(activities)
+        .where(and(eq(activities.userId, userId), isNull(activities.deletedAt)))
+        .orderBy(sql`${activities.sortKey} COLLATE "C" DESC`, sql`${activities.id} DESC`)
+        .limit(1);
+      return row?.sortKey ?? null;
+    },
+
     async create(entity) {
       const row = await executeCheckedInsert({
         entityType: "activity",
@@ -175,6 +231,13 @@ export function createDrizzleActivityRepository(executor: DbExecutor): ActivityR
                 ? { completionState: patch.completionState }
                 : {}),
               ...(patch.completedAt !== undefined ? { completedAt: patch.completedAt } : {}),
+              ...(patch.isDetached !== undefined ? { isDetached: patch.isDetached } : {}),
+              ...(patch.overriddenFields !== undefined
+                ? { overriddenFields: [...patch.overriddenFields] }
+                : {}),
+              ...(patch.generatedByRuleVersion !== undefined
+                ? { generatedByRuleVersion: patch.generatedByRuleVersion }
+                : {}),
               ...(patch.habitScheduleRule !== undefined
                 ? { habitScheduleRule: patch.habitScheduleRule }
                 : {}),
@@ -283,6 +346,12 @@ export function createDrizzleActivityRepository(executor: DbExecutor): ActivityR
           executor
             .update(activities)
             .set({
+              ...(params.isDetached !== undefined
+                ? { isDetached: params.isDetached }
+                : {}),
+              ...(params.overriddenFields !== undefined
+                ? { overriddenFields: [...params.overriddenFields] }
+                : {}),
               deletedAt: params.deletedAt,
               updatedAt: params.updatedAt,
               serverRevision: sql`${activities.serverRevision} + 1`,
@@ -314,6 +383,12 @@ export function createDrizzleActivityRepository(executor: DbExecutor): ActivityR
           executor
             .update(activities)
             .set({
+              ...(params.isDetached !== undefined
+                ? { isDetached: params.isDetached }
+                : {}),
+              ...(params.overriddenFields !== undefined
+                ? { overriddenFields: [...params.overriddenFields] }
+                : {}),
               deletedAt: null,
               updatedAt: params.updatedAt,
               serverRevision: sql`${activities.serverRevision} + 1`,

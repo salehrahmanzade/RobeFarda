@@ -38,6 +38,7 @@ export interface LocalDayBoundsUtc {
 }
 
 const OFFSET_OR_ALIAS_RE = /^(?:[+-]\d|(?:UTC|GMT)[+-])/i;
+const LOCAL_TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
 function getFormatter(timeZone: string): Intl.DateTimeFormat {
@@ -270,4 +271,107 @@ export function getLocalDayBoundsUtc(
     startUtc: resolveLocalDayStartUtc(isoDate, timeZone),
     endUtc: resolveLocalDayStartUtc(nextIsoDate, timeZone),
   };
+}
+
+function wallClockPartsToUtcMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+): number {
+  const ref = new Date(0);
+  ref.setUTCFullYear(year, month - 1, day);
+  ref.setUTCHours(hour, minute, second, 0);
+  return ref.getTime();
+}
+
+function getWallClockUtcMs(epochMs: number, timeZone: string): number {
+  const wall = getRawLocalWallClock(new Date(epochMs), timeZone);
+  return wallClockPartsToUtcMs(
+    wall.year,
+    wall.month,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+  );
+}
+
+/**
+ * Resolves a local wall-clock date (`YYYY-MM-DD`) + time (`HH:mm` or `HH:mm:ss`)
+ * in `timeZone` to an exact UTC `Date`:
+ * - Spring-forward DST gaps shift forward to the first valid instant on/after the target wall clock.
+ * - Fall-back ambiguous wall-clock times deterministically pick the earlier UTC instant.
+ */
+export function resolveLocalDateTimeUtc(
+  isoDate: string,
+  localTime: string,
+  timeZone: string = DEFAULT_TIMEZONE,
+): Date {
+  assertValidIanaTimeZone(timeZone);
+  const { year, month, day } = parseIsoDate(isoDate);
+
+  if (typeof localTime !== "string") {
+    throw new RangeError(`Invalid local time: "${String(localTime)}"`);
+  }
+  const match = LOCAL_TIME_RE.exec(localTime);
+  if (!match) {
+    throw new RangeError(
+      `Invalid local time: "${localTime}" (expected HH:mm or HH:mm:ss)`,
+    );
+  }
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const second = match[3] !== undefined ? Number(match[3]) : 0;
+
+  const targetWallUtcMs = wallClockPartsToUtcMs(
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second,
+  );
+
+  const approxMs =
+    targetWallUtcMs - getTimeZoneOffsetMs(targetWallUtcMs, timeZone);
+  const samplePoints = [
+    approxMs - 12 * 3_600_000,
+    approxMs - 6 * 3_600_000,
+    approxMs,
+    approxMs + 6 * 3_600_000,
+    approxMs + 12 * 3_600_000,
+  ];
+
+  let earliestExactMs: number | null = null;
+  for (const sampleMs of samplePoints) {
+    const candidateMs =
+      targetWallUtcMs - getTimeZoneOffsetMs(sampleMs, timeZone);
+    if (getWallClockUtcMs(candidateMs, timeZone) === targetWallUtcMs) {
+      if (earliestExactMs === null || candidateMs < earliestExactMs) {
+        earliestExactMs = candidateMs;
+      }
+    }
+  }
+
+  if (earliestExactMs !== null) {
+    return new Date(earliestExactMs);
+  }
+
+  // Spring-forward gap (or multi-hour jump): find earliest valid instant whose wall clock >= target.
+  let sLo = Math.floor((targetWallUtcMs - 26 * 3_600_000) / 1000);
+  let sHi = Math.floor((targetWallUtcMs + 26 * 3_600_000) / 1000);
+
+  while (sLo < sHi) {
+    const sMid = Math.floor((sLo + sHi) / 2);
+    if (getWallClockUtcMs(sMid * 1000, timeZone) >= targetWallUtcMs) {
+      sHi = sMid;
+    } else {
+      sLo = sMid + 1;
+    }
+  }
+
+  return new Date(sLo * 1000);
 }

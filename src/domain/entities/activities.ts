@@ -384,3 +384,168 @@ export function createHabitCheckinEntity(
     serverRevision: 1,
   };
 }
+
+export interface CreateRecurringActivityGroupEntityParams {
+  readonly id: string;
+  readonly userId: string;
+  readonly title: string;
+  readonly activityType: "task" | "todo" | ActivityType;
+  readonly recurrenceRule: Record<string, unknown>;
+  readonly ruleVersion?: number;
+  readonly calendarSystem?: CalendarSystem;
+  readonly monthDayOverflowPolicy?: MonthDayOverflowPolicy;
+  readonly timezone: string;
+  readonly startsAt: Date;
+  readonly endsAt?: Date | null;
+  readonly generationUntil?: Date | null;
+  readonly state?: RecurringGroupState;
+  readonly stoppedAt?: Date | null;
+  readonly clientModifiedAt?: Date | null;
+  readonly now: Date;
+}
+
+export function createRecurringActivityGroupEntity(
+  params: CreateRecurringActivityGroupEntityParams,
+): RecurringActivityGroup {
+  if (params.activityType !== "task" && params.activityType !== "todo") {
+    throw new InvariantViolationError(
+      "Recurring activity groups only support 'task' and 'todo' activity types",
+      {
+        code: "INVARIANT_VIOLATION",
+        details: { activityType: params.activityType },
+      },
+    );
+  }
+
+  const title = params.title.trim();
+  if (title.length === 0) {
+    throw new ValidationError("Recurring activity group title cannot be empty", {
+      details: { field: "title" },
+    });
+  }
+
+  if (!isValidIanaTimeZone(params.timezone)) {
+    throw new ValidationError("timezone must be a valid IANA timezone", {
+      details: { field: "timezone", timezone: params.timezone },
+    });
+  }
+
+  if (
+    !(params.startsAt instanceof Date) ||
+    Number.isNaN(params.startsAt.getTime())
+  ) {
+    throw new ValidationError("startsAt must be a valid Date", {
+      details: { field: "startsAt" },
+    });
+  }
+
+  const endsAt = params.endsAt ?? null;
+  if (endsAt !== null) {
+    if (!(endsAt instanceof Date) || Number.isNaN(endsAt.getTime())) {
+      throw new ValidationError("endsAt must be a valid Date", {
+        details: { field: "endsAt" },
+      });
+    }
+    if (endsAt.getTime() < params.startsAt.getTime()) {
+      throw new InvariantViolationError(
+        "endsAt must be greater than or equal to startsAt",
+        {
+          code: "INVALID_TIME_RANGE",
+          details: {
+            startsAt: params.startsAt.toISOString(),
+            endsAt: endsAt.toISOString(),
+          },
+        },
+      );
+    }
+  }
+
+  const ruleVersion = params.ruleVersion ?? 1;
+  if (!Number.isInteger(ruleVersion) || ruleVersion < 1) {
+    throw new ValidationError("ruleVersion must be a positive integer", {
+      details: { field: "ruleVersion", ruleVersion },
+    });
+  }
+
+  if (
+    typeof params.recurrenceRule !== "object" ||
+    params.recurrenceRule === null ||
+    Array.isArray(params.recurrenceRule)
+  ) {
+    throw new ValidationError("recurrenceRule must be an object", {
+      details: { field: "recurrenceRule" },
+    });
+  }
+
+  return {
+    id: params.id,
+    userId: params.userId,
+    title,
+    activityType: params.activityType,
+    recurrenceRule: { ...params.recurrenceRule },
+    ruleVersion,
+    calendarSystem: params.calendarSystem ?? "gregorian",
+    monthDayOverflowPolicy: params.monthDayOverflowPolicy ?? "skip",
+    timezone: params.timezone,
+    startsAt: params.startsAt,
+    endsAt,
+    generationUntil: params.generationUntil ?? null,
+    state: params.state ?? "active",
+    stoppedAt: params.stoppedAt ?? null,
+    archivedAt: null,
+    deletedAt: null,
+    createdAt: params.now,
+    updatedAt: params.now,
+    clientModifiedAt: params.clientModifiedAt ?? null,
+    serverRevision: 1,
+  };
+}
+
+export interface CreateRecurrenceRuleVersionEntityParams {
+  readonly id: string;
+  readonly userId: string;
+  readonly recurringGroupId: string;
+  readonly ruleVersion: number;
+  readonly effectiveFrom: Date;
+  readonly ruleJson: Record<string, unknown>;
+  readonly now: Date;
+}
+
+export function createRecurrenceRuleVersionEntity(
+  params: CreateRecurrenceRuleVersionEntityParams,
+): RecurrenceRuleVersion {
+  if (!Number.isInteger(params.ruleVersion) || params.ruleVersion < 1) {
+    throw new ValidationError("ruleVersion must be a positive integer", {
+      details: { field: "ruleVersion", ruleVersion: params.ruleVersion },
+    });
+  }
+
+  if (
+    !(params.effectiveFrom instanceof Date) ||
+    Number.isNaN(params.effectiveFrom.getTime())
+  ) {
+    throw new ValidationError("effectiveFrom must be a valid Date", {
+      details: { field: "effectiveFrom" },
+    });
+  }
+
+  if (
+    typeof params.ruleJson !== "object" ||
+    params.ruleJson === null ||
+    Array.isArray(params.ruleJson)
+  ) {
+    throw new ValidationError("ruleJson must be an object", {
+      details: { field: "ruleJson" },
+    });
+  }
+
+  return {
+    id: params.id,
+    userId: params.userId,
+    recurringGroupId: params.recurringGroupId,
+    ruleVersion: params.ruleVersion,
+    effectiveFrom: params.effectiveFrom,
+    ruleJson: { ...params.ruleJson },
+    createdAt: params.now,
+  };
+}

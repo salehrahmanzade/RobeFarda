@@ -9,6 +9,8 @@ import type {
   NormalizedRelationLink,
   Note,
   Project,
+  RecurrenceRuleVersion,
+  RecurringActivityGroup,
   Roadmap,
   Tag,
   Vision,
@@ -46,6 +48,10 @@ import type {
   ProjectListQuery,
   ProjectRepository,
   ProjectUpdatePatch,
+  RecurrenceRuleVersionRepository,
+  RecurringGroupListQuery,
+  RecurringGroupRepository,
+  RecurringGroupUpdatePatch,
   RelationRepository,
   RepositoryRegistry,
   RevisionMutationParams,
@@ -72,6 +78,8 @@ interface InMemoryStore {
   activities: Map<string, Activity>;
   activitySteps: Map<string, ActivityStep>;
   habitCheckins: Map<string, HabitCheckin>;
+  recurringGroups: Map<string, RecurringActivityGroup>;
+  recurrenceRuleVersions: Map<string, RecurrenceRuleVersion>;
   notes: Map<string, Note>;
   relations: Map<string, NormalizedRelationLink>;
   changeLog: ChangeLogEntry[];
@@ -90,6 +98,8 @@ function cloneStore(store: InMemoryStore): InMemoryStore {
     activities: new Map(store.activities),
     activitySteps: new Map(store.activitySteps),
     habitCheckins: new Map(store.habitCheckins),
+    recurringGroups: new Map(store.recurringGroups),
+    recurrenceRuleVersions: new Map(store.recurrenceRuleVersions),
     notes: new Map(store.notes),
     relations: new Map(store.relations),
     changeLog: [...store.changeLog],
@@ -156,6 +166,8 @@ export class InMemoryUnitOfWork implements UnitOfWork {
     activities: new Map(),
     activitySteps: new Map(),
     habitCheckins: new Map(),
+    recurringGroups: new Map(),
+    recurrenceRuleVersions: new Map(),
     notes: new Map(),
     relations: new Map(),
     changeLog: [],
@@ -961,7 +973,59 @@ export class InMemoryUnitOfWork implements UnitOfWork {
           )
           .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
       },
+      async listByRecurringGroup(userId, recurringGroupId, options) {
+        return filterLifecycle(store.activities.values(), userId, {
+          includeDeleted: options?.includeDeleted ?? false,
+          includeArchived: options?.includeArchived ?? false,
+        })
+          .filter((a) => a.recurringGroupId === recurringGroupId)
+          .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+      },
+      async listByRecurringGroupAndKeys(userId, recurringGroupId, occurrenceKeys) {
+        if (occurrenceKeys.length === 0) return [];
+        const keySet = new Set(occurrenceKeys);
+        return filterLifecycle(store.activities.values(), userId, {
+          includeDeleted: true,
+          includeArchived: true,
+        })
+          .filter(
+            (a) =>
+              a.recurringGroupId === recurringGroupId &&
+              a.occurrenceKey !== null &&
+              keySet.has(a.occurrenceKey),
+          )
+          .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+      },
+      async findLastSortKey(userId) {
+        let maxSortKey: string | null = null;
+        for (const item of store.activities.values()) {
+          if (item.userId !== userId || item.deletedAt !== null) continue;
+          if (maxSortKey === null || item.sortKey > maxSortKey) {
+            maxSortKey = item.sortKey;
+          }
+        }
+        return maxSortKey;
+      },
       async create(entity) {
+        if (entity.recurringGroupId !== null && entity.occurrenceKey !== null) {
+          for (const existing of store.activities.values()) {
+            if (
+              existing.recurringGroupId === entity.recurringGroupId &&
+              existing.occurrenceKey === entity.occurrenceKey
+            ) {
+              throw new ConflictError(
+                "An activity occurrence with this occurrenceKey already exists for the group",
+                {
+                  code: "DUPLICATE_OCCURRENCE",
+                  details: {
+                    recurringGroupId: entity.recurringGroupId,
+                    occurrenceKey: entity.occurrenceKey,
+                  },
+                },
+              );
+            }
+          }
+        }
         store.activities.set(entity.id, entity);
         return entity;
       },
@@ -998,6 +1062,15 @@ export class InMemoryUnitOfWork implements UnitOfWork {
             : {}),
           ...(patch.completedAt !== undefined
             ? { completedAt: patch.completedAt }
+            : {}),
+          ...(patch.isDetached !== undefined
+            ? { isDetached: patch.isDetached }
+            : {}),
+          ...(patch.overriddenFields !== undefined
+            ? { overriddenFields: [...patch.overriddenFields] }
+            : {}),
+          ...(patch.generatedByRuleVersion !== undefined
+            ? { generatedByRuleVersion: patch.generatedByRuleVersion }
             : {}),
           ...(patch.habitScheduleRule !== undefined
             ? { habitScheduleRule: patch.habitScheduleRule }
@@ -1064,6 +1137,12 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         checkRevision(existing, params.baseServerRevision, "activity", id);
         const updated: Activity = {
           ...existing,
+          ...(params.isDetached !== undefined
+            ? { isDetached: params.isDetached }
+            : {}),
+          ...(params.overriddenFields !== undefined
+            ? { overriddenFields: [...params.overriddenFields] }
+            : {}),
           deletedAt: params.deletedAt,
           updatedAt: params.updatedAt,
           serverRevision: params.serverRevision,
@@ -1079,6 +1158,12 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         checkRevision(existing, params.baseServerRevision, "activity", id);
         const updated: Activity = {
           ...existing,
+          ...(params.isDetached !== undefined
+            ? { isDetached: params.isDetached }
+            : {}),
+          ...(params.overriddenFields !== undefined
+            ? { overriddenFields: [...params.overriddenFields] }
+            : {}),
           deletedAt: null,
           updatedAt: params.updatedAt,
           serverRevision: params.serverRevision,
@@ -1343,6 +1428,183 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         };
         store.habitCheckins.set(id, updated);
         return updated;
+      },
+    };
+
+    const recurringGroups: RecurringGroupRepository = {
+      async findById(userId, id, options?: FindByIdOptions) {
+        const item = store.recurringGroups.get(id);
+        if (!item || item.userId !== userId) return null;
+        if (!options?.includeDeleted && item.deletedAt !== null) return null;
+        return item;
+      },
+      async lockById(userId, id, options?: FindByIdOptions) {
+        return recurringGroups.findById(userId, id, options);
+      },
+      async list(userId, query?: RecurringGroupListQuery) {
+        return filterLifecycle(store.recurringGroups.values(), userId, query)
+          .filter((g) =>
+            query?.activityType ? g.activityType === query.activityType : true,
+          )
+          .filter((g) => (query?.state ? g.state === query.state : true))
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      },
+      async create(entity) {
+        store.recurringGroups.set(entity.id, entity);
+        return entity;
+      },
+      async update(userId, id, patch: RecurringGroupUpdatePatch) {
+        const existing = store.recurringGroups.get(id);
+        if (!existing || existing.userId !== userId) {
+          throw NotFoundError.forEntity("recurring_activity_group", id);
+        }
+        checkRevision(
+          existing,
+          patch.baseServerRevision,
+          "recurring_activity_group",
+          id,
+        );
+        const updated: RecurringActivityGroup = {
+          ...existing,
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+          ...(patch.recurrenceRule !== undefined
+            ? { recurrenceRule: { ...patch.recurrenceRule } }
+            : {}),
+          ...(patch.ruleVersion !== undefined
+            ? { ruleVersion: patch.ruleVersion }
+            : {}),
+          ...(patch.calendarSystem !== undefined
+            ? { calendarSystem: patch.calendarSystem }
+            : {}),
+          ...(patch.monthDayOverflowPolicy !== undefined
+            ? { monthDayOverflowPolicy: patch.monthDayOverflowPolicy }
+            : {}),
+          ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+          ...(patch.endsAt !== undefined ? { endsAt: patch.endsAt } : {}),
+          ...(patch.generationUntil !== undefined
+            ? { generationUntil: patch.generationUntil }
+            : {}),
+          ...(patch.state !== undefined ? { state: patch.state } : {}),
+          ...(patch.stoppedAt !== undefined
+            ? { stoppedAt: patch.stoppedAt }
+            : {}),
+          ...(patch.clientModifiedAt !== undefined
+            ? { clientModifiedAt: patch.clientModifiedAt }
+            : {}),
+          updatedAt: patch.updatedAt,
+          serverRevision: patch.serverRevision,
+        };
+        store.recurringGroups.set(id, updated);
+        return updated;
+      },
+      async archive(userId, id, params) {
+        const existing = store.recurringGroups.get(id);
+        if (!existing || existing.userId !== userId) {
+          throw NotFoundError.forEntity("recurring_activity_group", id);
+        }
+        checkRevision(
+          existing,
+          params.baseServerRevision,
+          "recurring_activity_group",
+          id,
+        );
+        const updated: RecurringActivityGroup = {
+          ...existing,
+          archivedAt: params.archivedAt,
+          updatedAt: params.updatedAt,
+          serverRevision: params.serverRevision,
+        };
+        store.recurringGroups.set(id, updated);
+        return updated;
+      },
+      async unarchive(userId, id, params) {
+        const existing = store.recurringGroups.get(id);
+        if (!existing || existing.userId !== userId) {
+          throw NotFoundError.forEntity("recurring_activity_group", id);
+        }
+        checkRevision(
+          existing,
+          params.baseServerRevision,
+          "recurring_activity_group",
+          id,
+        );
+        const updated: RecurringActivityGroup = {
+          ...existing,
+          archivedAt: null,
+          updatedAt: params.updatedAt,
+          serverRevision: params.serverRevision,
+        };
+        store.recurringGroups.set(id, updated);
+        return updated;
+      },
+      async softDelete(userId, id, params) {
+        const existing = store.recurringGroups.get(id);
+        if (!existing || existing.userId !== userId) {
+          throw NotFoundError.forEntity("recurring_activity_group", id);
+        }
+        checkRevision(
+          existing,
+          params.baseServerRevision,
+          "recurring_activity_group",
+          id,
+        );
+        const updated: RecurringActivityGroup = {
+          ...existing,
+          deletedAt: params.deletedAt,
+          updatedAt: params.updatedAt,
+          serverRevision: params.serverRevision,
+        };
+        store.recurringGroups.set(id, updated);
+        return updated;
+      },
+      async restore(userId, id, params) {
+        const existing = store.recurringGroups.get(id);
+        if (!existing || existing.userId !== userId) {
+          throw NotFoundError.forEntity("recurring_activity_group", id);
+        }
+        checkRevision(
+          existing,
+          params.baseServerRevision,
+          "recurring_activity_group",
+          id,
+        );
+        const updated: RecurringActivityGroup = {
+          ...existing,
+          deletedAt: null,
+          updatedAt: params.updatedAt,
+          serverRevision: params.serverRevision,
+        };
+        store.recurringGroups.set(id, updated);
+        return updated;
+      },
+    };
+
+    const recurrenceRuleVersions: RecurrenceRuleVersionRepository = {
+      async listByGroup(userId, recurringGroupId) {
+        return [...store.recurrenceRuleVersions.values()]
+          .filter(
+            (v) =>
+              v.userId === userId && v.recurringGroupId === recurringGroupId,
+          )
+          .sort((a, b) => a.ruleVersion - b.ruleVersion);
+      },
+      async create(entity) {
+        for (const existing of store.recurrenceRuleVersions.values()) {
+          if (
+            existing.recurringGroupId === entity.recurringGroupId &&
+            existing.ruleVersion === entity.ruleVersion
+          ) {
+            throw ConflictError.duplicateKey(
+              "A recurrence rule version with this version number already exists for the group",
+              {
+                recurringGroupId: entity.recurringGroupId,
+                ruleVersion: entity.ruleVersion,
+              },
+            );
+          }
+        }
+        store.recurrenceRuleVersions.set(entity.id, entity);
+        return entity;
       },
     };
 
@@ -1673,6 +1935,8 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       activities,
       activitySteps,
       habitCheckins,
+      recurringGroups,
+      recurrenceRuleVersions,
       notes,
       relations,
       progressReader,

@@ -6,6 +6,7 @@ import type {
   Activity,
   ActivityStep,
   ActivityType,
+  CalendarSystem,
   CompletionState,
   Goal,
   GoalStatus,
@@ -15,11 +16,15 @@ import type {
   Milestone,
   MilestoneCompletionMode,
   MilestoneStatus,
+  MonthDayOverflowPolicy,
   Note,
   NoteKind,
   ProgressMode,
   Project,
   ProjectStatus,
+  RecurrenceRuleVersion,
+  RecurringActivityGroup,
+  RecurringGroupState,
   Roadmap,
   RoadmapStatus,
   Tag,
@@ -35,6 +40,8 @@ import {
   milestones,
   notes,
   projects,
+  recurrenceRuleVersions,
+  recurringActivityGroups,
   roadmaps,
   tags,
   visions,
@@ -50,6 +57,8 @@ export type ProjectRow = typeof projects.$inferSelect;
 export type ActivityRow = typeof activities.$inferSelect;
 export type ActivityStepRow = typeof activitySteps.$inferSelect;
 export type HabitCheckinRow = typeof habitCheckins.$inferSelect;
+export type RecurringActivityGroupRow = typeof recurringActivityGroups.$inferSelect;
+export type RecurrenceRuleVersionRow = typeof recurrenceRuleVersions.$inferSelect;
 export type NoteRow = typeof notes.$inferSelect;
 export type ChangeLogRow = typeof changeLog.$inferSelect;
 
@@ -276,6 +285,47 @@ export function mapHabitCheckinRow(row: HabitCheckinRow): HabitCheckin {
     deletedAt: row.deletedAt,
     updatedAt: row.updatedAt,
     serverRevision: Number(row.serverRevision),
+  };
+}
+
+export function mapRecurringActivityGroupRow(
+  row: RecurringActivityGroupRow,
+): RecurringActivityGroup {
+  return {
+    id: row.id,
+    userId: row.userId,
+    title: row.title,
+    activityType: row.activityType as "task" | "todo",
+    recurrenceRule: row.recurrenceRule,
+    ruleVersion: Number(row.ruleVersion),
+    calendarSystem: row.calendarSystem as CalendarSystem,
+    monthDayOverflowPolicy: row.monthDayOverflowPolicy as MonthDayOverflowPolicy,
+    timezone: row.timezone,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    generationUntil: row.generationUntil,
+    state: row.state as RecurringGroupState,
+    stoppedAt: row.stoppedAt,
+    archivedAt: row.archivedAt,
+    deletedAt: row.deletedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    clientModifiedAt: row.clientModifiedAt,
+    serverRevision: Number(row.serverRevision),
+  };
+}
+
+export function mapRecurrenceRuleVersionRow(
+  row: RecurrenceRuleVersionRow,
+): RecurrenceRuleVersion {
+  return {
+    id: row.id,
+    userId: row.userId,
+    recurringGroupId: row.recurringGroupId,
+    ruleVersion: Number(row.ruleVersion),
+    effectiveFrom: row.effectiveFrom,
+    ruleJson: row.ruleJson,
+    createdAt: row.createdAt,
   };
 }
 

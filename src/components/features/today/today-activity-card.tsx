@@ -6,12 +6,15 @@ import {
   CalendarClock,
   CalendarDays,
   Check,
+  Clock,
   Globe,
   ListTodo,
+  Repeat,
   RotateCcw,
   Sprout,
   Star,
   Sun,
+  Unlink,
   X,
 } from "lucide-react";
 import type {
@@ -38,6 +41,7 @@ export interface TodayActivityCardProps {
   readonly habitOverview?: HabitOverviewRecord | null;
   readonly isSelected: boolean;
   readonly todayIso: string | null;
+  readonly timezone?: string;
   readonly isBusy: boolean;
   readonly onSelect: (activity: ActivityRecord) => void;
   readonly onToggleComplete: (activity: ActivityRecord) => void;
@@ -74,6 +78,7 @@ export function TodayActivityCard({
   habitOverview = null,
   isSelected,
   todayIso,
+  timezone = DEFAULT_TIMEZONE,
   isBusy,
   onSelect,
   onToggleComplete,
@@ -224,6 +229,35 @@ export function TodayActivityCard({
               <Badge variant="outline" className="tabular-nums">
                 <Globe className="h-3 w-3" aria-hidden="true" />
                 <span>{activity.habitTimezone}</span>
+              </Badge>
+            ) : null}
+
+            {activity.recurringGroupId !== null ? (
+              <>
+                <Badge variant="outline" className="gap-1">
+                  <Repeat className="h-3 w-3" aria-hidden="true" />
+                  <span>تکراری</span>
+                </Badge>
+                {activity.isDetached ? (
+                  <Badge variant="sand" className="gap-1">
+                    <Unlink className="h-3 w-3" aria-hidden="true" />
+                    <span>جداشده</span>
+                  </Badge>
+                ) : null}
+              </>
+            ) : null}
+
+            {!isHabit && activity.scheduledAt !== null ? (
+              <Badge variant="outline" className="gap-1 tabular-nums">
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {formatJalaliDate(activity.scheduledAt, timezone, {
+                    style: "medium",
+                    includeYear: false,
+                    includeTime: !activity.isAllDay,
+                  })}
+                  {activity.isAllDay ? " (تمام‌روز)" : ""}
+                </span>
               </Badge>
             ) : null}
 

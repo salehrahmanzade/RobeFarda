@@ -19,6 +19,10 @@ import {
   createDrizzleRoadmapRepository,
 } from "./drizzle-planning.repositories";
 import { createDrizzleProgressReaderRepository } from "./drizzle-progress-reader.repository";
+import {
+  createDrizzleRecurrenceRuleVersionRepository,
+  createDrizzleRecurringGroupRepository,
+} from "./drizzle-recurrence.repository";
 import { createDrizzleRelationRepository } from "./drizzle-relations.repository";
 import type { DbExecutor } from "./repository-helpers";
 
@@ -36,6 +40,8 @@ export function createDrizzleRepositoryRegistry(
     activities: createDrizzleActivityRepository(executor),
     activitySteps: createDrizzleActivityStepRepository(executor),
     habitCheckins: createDrizzleHabitCheckinRepository(executor),
+    recurringGroups: createDrizzleRecurringGroupRepository(executor),
+    recurrenceRuleVersions: createDrizzleRecurrenceRuleVersionRepository(executor),
     notes: createDrizzleNoteRepository(executor),
     relations: createDrizzleRelationRepository(executor),
     progressReader: createDrizzleProgressReaderRepository(executor),

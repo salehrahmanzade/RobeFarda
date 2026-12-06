@@ -53,9 +53,10 @@ import type {
   RelationKindDto,
   UpdateActivityInput,
 } from "@/shared/contracts";
-import { inputDir } from "@/shared/date-time";
+import { DEFAULT_TIMEZONE, inputDir } from "@/shared/date-time";
 import { cn } from "@/shared/utils/cn";
 import { HabitCheckinPanel } from "./habit-checkin-panel";
+import { ActivityRecurrenceInspectorSection } from "./recurrence-panel";
 import {
   ACTIVITY_TYPE_META,
   COMPLETION_STATE_LABELS,
@@ -233,6 +234,7 @@ function ActivityTextDraftForm({
 export interface TodayActivityInspectorProps {
   readonly activity: ActivityRecord;
   readonly todayIso: string | null;
+  readonly timezone?: string;
   readonly habitOverview: HabitOverviewRecord | null;
   readonly catalog: RelationCatalog;
   readonly isMutating: boolean;
@@ -248,12 +250,14 @@ export interface TodayActivityInspectorProps {
   readonly onArchiveToggle: (activity: ActivityRecord) => Promise<void>;
   readonly onSoftDelete: (activity: ActivityRecord) => Promise<void>;
   readonly onRestore: (activity: ActivityRecord) => Promise<void>;
-  readonly onNeedRefresh: () => void;
+  readonly onNeedRefresh: () => void | Promise<void>;
+  readonly onSelectReplacementActivity?: (activityId: string) => void;
 }
 
 export function TodayActivityInspector({
   activity,
   todayIso,
+  timezone = DEFAULT_TIMEZONE,
   habitOverview,
   catalog,
   isMutating,
@@ -264,6 +268,7 @@ export function TodayActivityInspector({
   onSoftDelete,
   onRestore,
   onNeedRefresh,
+  onSelectReplacementActivity,
 }: TodayActivityInspectorProps) {
   const { toast } = useToast();
   const [steps, setSteps] = React.useState<readonly ActivityStepRecord[]>([]);
@@ -572,6 +577,19 @@ export function TodayActivityInspector({
             onUpdateActivity={onUpdateActivity}
             onOverviewChange={onHabitOverviewChange}
             onNeedRefresh={onNeedRefresh}
+          />
+          <Separator />
+        </>
+      ) : null}
+
+      {activity.recurringGroupId !== null ? (
+        <>
+          <ActivityRecurrenceInspectorSection
+            activity={activity}
+            timezone={timezone}
+            isMutating={isMutating}
+            onNeedRefresh={onNeedRefresh}
+            onSelectReplacementActivity={onSelectReplacementActivity}
           />
           <Separator />
         </>

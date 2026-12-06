@@ -6,17 +6,22 @@ import {
 } from "../../../domain/entities";
 import { NotFoundError, ValidationError } from "../../../domain/errors";
 import {
+  RECURRENCE_DELETE_OVERRIDE_FIELD,
+  RECURRENCE_OVERRIDABLE_FIELDS,
   assertActivityTypeImmutable,
+  assertCanRestore,
   assertNotDeleted,
   assertRevisionMatch,
   buildConvertedActivityDraft,
   computeNextRevision,
+  mergeOverriddenFields,
 } from "../../../domain/policies";
 import {
   type ActivityQuery,
   type ConvertActivityTypeInput,
   type CreateActivityInput,
   type RevisionActionInput,
+  type UpdateActivityDto,
   type UpdateActivityInput,
   activityQuerySchema,
   convertActivityTypeSchema,
@@ -27,10 +32,9 @@ import { assertValidIanaTimeZone } from "../../../shared/date-time";
 import type { UseCaseDeps } from "../../ports";
 import {
   executeArchiveEntity,
-  executeRestoreEntity,
-  executeSoftDeleteEntity,
   executeUnarchiveEntity,
   parseInput,
+  parseRevisionAction,
   requireEntityId,
   requireUserId,
   resolveDeps,
@@ -41,6 +45,94 @@ import {
 export interface ConvertActivityTypeResult {
   readonly previousActivity: Activity;
   readonly createdActivity: Activity;
+}
+
+function detectRecurringOverrides(
+  existing: Activity,
+  parsed: UpdateActivityDto,
+): readonly string[] {
+  if (existing.recurringGroupId === null) {
+    return [];
+  }
+
+  const overridden: string[] = [];
+  for (const field of RECURRENCE_OVERRIDABLE_FIELDS) {
+    switch (field) {
+      case "title":
+        if (parsed.title !== undefined && parsed.title !== existing.title) {
+          overridden.push(field);
+        }
+        break;
+      case "description":
+        if (
+          parsed.description !== undefined &&
+          parsed.description !== existing.description
+        ) {
+          overridden.push(field);
+        }
+        break;
+      case "scheduledAt":
+        if (
+          parsed.scheduledAt !== undefined &&
+          (parsed.scheduledAt?.getTime() ?? null) !==
+            (existing.scheduledAt?.getTime() ?? null)
+        ) {
+          overridden.push(field);
+        }
+        break;
+      case "dueAt":
+        if (
+          parsed.dueAt !== undefined &&
+          (parsed.dueAt?.getTime() ?? null) !==
+            (existing.dueAt?.getTime() ?? null)
+        ) {
+          overridden.push(field);
+        }
+        break;
+      case "isAllDay":
+        if (
+          parsed.isAllDay !== undefined &&
+          parsed.isAllDay !== existing.isAllDay
+        ) {
+          overridden.push(field);
+        }
+        break;
+      case "isStarred":
+        if (
+          parsed.isStarred !== undefined &&
+          parsed.isStarred !== existing.isStarred
+        ) {
+          overridden.push(field);
+        }
+        break;
+      case "priority":
+        if (
+          parsed.priority !== undefined &&
+          parsed.priority !== existing.priority
+        ) {
+          overridden.push(field);
+        }
+        break;
+      case "estimatedDurationSeconds":
+        if (
+          parsed.estimatedDurationSeconds !== undefined &&
+          parsed.estimatedDurationSeconds !== existing.estimatedDurationSeconds
+        ) {
+          overridden.push(field);
+        }
+        break;
+      case "completionState":
+        // Single-occurrence cancellation detaches; normal open<->completed toggling does not.
+        if (
+          parsed.completionState === "cancelled" &&
+          existing.completionState !== "cancelled"
+        ) {
+          overridden.push(field);
+        }
+        break;
+    }
+  }
+  return overridden;
 }
 
 export async function createActivity(
@@ -231,6 +323,18 @@ export async function updateActivity(
           }
         : {};
 
+    const addedOverrides = detectRecurringOverrides(existing, parsed);
+    const detachPatch =
+      addedOverrides.length > 0
+        ? {
+            isDetached: true,
+            overriddenFields: mergeOverriddenFields(
+              existing.overriddenFields,
+              addedOverrides,
+            ),
+          }
+        : {};
+
     const nextRevision = computeNextRevision(existing.serverRevision);
     const updated = await repos.activities.update(validUserId, validId, {
       ...(parsed.title !== undefined ? { title: parsed.title } : {}),
@@ -254,6 +358,7 @@ export async function updateActivity(
         ? { estimatedDurationSeconds: parsed.estimatedDurationSeconds }
         : {}),
       ...completionPatch,
+      ...detachPatch,
       ...habitFieldsPatch,
       updatedAt: timestamp,
       serverRevision: nextRevision,
@@ -264,6 +369,7 @@ export async function updateActivity(
       userId: validUserId,
       entityType: "activity",
       entityId: updated.id,
+      relatedEntityId: updated.recurringGroupId,
       operationKind: "update",
       entityRevision: updated.serverRevision,
       payload: serializeForChangeLog({
@@ -282,6 +388,7 @@ export async function updateActivity(
           "completedAt" in completionPatch
             ? completionPatch.completedAt
             : undefined,
+        ...detachPatch,
         ...habitFieldsPatch,
       }),
     });
@@ -328,13 +435,65 @@ export async function softDeleteActivity(
   id: string,
   input?: RevisionActionInput,
 ): Promise<Activity> {
-  return executeSoftDeleteEntity({
-    deps,
-    userId,
-    id,
-    input,
-    entityType: "activity",
-    getRepo: (repos) => repos.activities,
+  const { uow, now } = resolveDeps(deps);
+  const validUserId = requireUserId(userId);
+  const validId = requireEntityId(id);
+  const baseServerRevision = parseRevisionAction(input);
+
+  return uow.execute(async (repos) => {
+    const existing = await repos.activities.findById(validUserId, validId, {
+      includeDeleted: false,
+    });
+    if (!existing) {
+      throw NotFoundError.forEntity("activity", validId);
+    }
+    assertNotDeleted(existing, "activity", validId);
+    assertRevisionMatch(baseServerRevision, existing.serverRevision, {
+      entityType: "activity",
+      id: validId,
+    });
+
+    const timestamp = now();
+    const nextRevision = computeNextRevision(existing.serverRevision);
+    const isRecurringOccurrence = existing.recurringGroupId !== null;
+    const nextOverriddenFields = isRecurringOccurrence
+      ? mergeOverriddenFields(existing.overriddenFields, [
+          RECURRENCE_DELETE_OVERRIDE_FIELD,
+        ])
+      : undefined;
+
+    const deleted = await repos.activities.softDelete(validUserId, validId, {
+      deletedAt: timestamp,
+      updatedAt: timestamp,
+      serverRevision: nextRevision,
+      baseServerRevision: existing.serverRevision,
+      ...(isRecurringOccurrence
+        ? {
+            isDetached: true,
+            overriddenFields: nextOverriddenFields,
+          }
+        : {}),
+    });
+
+    await repos.changeLog.append({
+      userId: validUserId,
+      entityType: "activity",
+      entityId: deleted.id,
+      relatedEntityId: deleted.recurringGroupId,
+      operationKind: "delete",
+      entityRevision: deleted.serverRevision,
+      payload: {
+        deletedAt: deleted.deletedAt?.toISOString() ?? timestamp.toISOString(),
+        ...(isRecurringOccurrence
+          ? {
+              isDetached: deleted.isDetached,
+              overriddenFields: [...deleted.overriddenFields],
+            }
+          : {}),
+      },
+    });
+
+    return deleted;
   });
 }
 
@@ -344,13 +503,66 @@ export async function restoreActivity(
   id: string,
   input?: RevisionActionInput,
 ): Promise<Activity> {
-  return executeRestoreEntity({
-    deps,
-    userId,
-    id,
-    input,
-    entityType: "activity",
-    getRepo: (repos) => repos.activities,
+  const { uow, now } = resolveDeps(deps);
+  const validUserId = requireUserId(userId);
+  const validId = requireEntityId(id);
+  const baseServerRevision = parseRevisionAction(input);
+
+  return uow.execute(async (repos) => {
+    const existing = await repos.activities.findById(validUserId, validId, {
+      includeDeleted: true,
+    });
+    if (!existing) {
+      throw NotFoundError.forEntity("activity", validId);
+    }
+    assertCanRestore(existing, "activity", validId);
+    assertRevisionMatch(baseServerRevision, existing.serverRevision, {
+      entityType: "activity",
+      id: validId,
+    });
+
+    const timestamp = now();
+    const nextRevision = computeNextRevision(existing.serverRevision);
+    const hadDeleteOverride =
+      existing.recurringGroupId !== null &&
+      existing.overriddenFields.includes(RECURRENCE_DELETE_OVERRIDE_FIELD);
+    const nextOverriddenFields = hadDeleteOverride
+      ? existing.overriddenFields.filter(
+          (field) => field !== RECURRENCE_DELETE_OVERRIDE_FIELD,
+        )
+      : undefined;
+
+    const restored = await repos.activities.restore(validUserId, validId, {
+      updatedAt: timestamp,
+      serverRevision: nextRevision,
+      baseServerRevision: existing.serverRevision,
+      ...(hadDeleteOverride && nextOverriddenFields !== undefined
+        ? {
+            isDetached: nextOverriddenFields.length > 0,
+            overriddenFields: nextOverriddenFields,
+          }
+        : {}),
+    });
+
+    await repos.changeLog.append({
+      userId: validUserId,
+      entityType: "activity",
+      entityId: restored.id,
+      relatedEntityId: restored.recurringGroupId,
+      operationKind: "restore",
+      entityRevision: restored.serverRevision,
+      payload: {
+        deletedAt: null,
+        ...(hadDeleteOverride
+          ? {
+              isDetached: restored.isDetached,
+              overriddenFields: [...restored.overriddenFields],
+            }
+          : {}),
+      },
+    });
+
+    return restored;
   });
 }
 

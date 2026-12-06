@@ -2,6 +2,7 @@ import type {
   Activity,
   ActivityStep,
   ActivityType,
+  CalendarSystem,
   CompletionState,
   DomainRelationKind,
   Goal,
@@ -12,12 +13,16 @@ import type {
   Milestone,
   MilestoneCompletionMode,
   MilestoneStatus,
+  MonthDayOverflowPolicy,
   NormalizedRelationLink,
   Note,
   NoteKind,
   ProgressMode,
   Project,
   ProjectStatus,
+  RecurrenceRuleVersion,
+  RecurringActivityGroup,
+  RecurringGroupState,
   Roadmap,
   RoadmapStatus,
   Tag,
@@ -408,6 +413,9 @@ export interface ActivityUpdatePatch extends RevisionMutationParams {
   readonly estimatedDurationSeconds?: number | null;
   readonly completionState?: CompletionState;
   readonly completedAt?: Date | null;
+  readonly isDetached?: boolean;
+  readonly overriddenFields?: readonly string[];
+  readonly generatedByRuleVersion?: number | null;
   readonly habitScheduleRule?: Record<string, unknown> | null;
   readonly habitTimezone?: string | null;
   readonly habitMeasurement?: HabitMeasurement | null;
@@ -417,6 +425,16 @@ export interface ActivityUpdatePatch extends RevisionMutationParams {
   readonly clientModifiedAt?: Date | null;
 }
 
+export interface ActivitySoftDeleteParams extends SoftDeleteMutationParams {
+  readonly isDetached?: boolean;
+  readonly overriddenFields?: readonly string[];
+}
+
+export interface ActivityRestoreParams extends RevisionMutationParams {
+  readonly isDetached?: boolean;
+  readonly overriddenFields?: readonly string[];
+}
+
 export interface ActivityRepository {
   findById(
     userId: string,
@@ -424,6 +442,20 @@ export interface ActivityRepository {
     options?: FindByIdOptions,
   ): Promise<Activity | null>;
   list(userId: string, query?: ActivityListQuery): Promise<readonly Activity[]>;
+  listByRecurringGroup?(
+    userId: string,
+    recurringGroupId: string,
+    options?: {
+      readonly includeDeleted?: boolean;
+      readonly includeArchived?: boolean;
+    },
+  ): Promise<readonly Activity[]>;
+  listByRecurringGroupAndKeys?(
+    userId: string,
+    recurringGroupId: string,
+    occurrenceKeys: readonly string[],
+  ): Promise<readonly Activity[]>;
+  findLastSortKey?(userId: string): Promise<string | null>;
   create(entity: Activity): Promise<Activity>;
   update(
     userId: string,
@@ -443,13 +475,84 @@ export interface ActivityRepository {
   softDelete(
     userId: string,
     id: string,
-    params: SoftDeleteMutationParams,
+    params: ActivitySoftDeleteParams,
   ): Promise<Activity>;
   restore(
     userId: string,
     id: string,
-    params: RevisionMutationParams,
+    params: ActivityRestoreParams,
   ): Promise<Activity>;
+}
+
+// RecurringActivityGroup & RecurrenceRuleVersion
+export interface RecurringGroupListQuery extends ListOptions {
+  readonly activityType?: "task" | "todo";
+  readonly state?: RecurringGroupState;
+}
+
+export interface RecurringGroupUpdatePatch extends RevisionMutationParams {
+  readonly title?: string | null;
+  readonly recurrenceRule?: Record<string, unknown>;
+  readonly ruleVersion?: number;
+  readonly calendarSystem?: CalendarSystem;
+  readonly monthDayOverflowPolicy?: MonthDayOverflowPolicy;
+  readonly timezone?: string;
+  readonly endsAt?: Date | null;
+  readonly generationUntil?: Date | null;
+  readonly state?: RecurringGroupState;
+  readonly stoppedAt?: Date | null;
+  readonly clientModifiedAt?: Date | null;
+}
+
+export interface RecurringGroupRepository {
+  findById(
+    userId: string,
+    id: string,
+    options?: FindByIdOptions,
+  ): Promise<RecurringActivityGroup | null>;
+  lockById?(
+    userId: string,
+    id: string,
+    options?: FindByIdOptions,
+  ): Promise<RecurringActivityGroup | null>;
+  list(
+    userId: string,
+    query?: RecurringGroupListQuery,
+  ): Promise<readonly RecurringActivityGroup[]>;
+  create(entity: RecurringActivityGroup): Promise<RecurringActivityGroup>;
+  update(
+    userId: string,
+    id: string,
+    patch: RecurringGroupUpdatePatch,
+  ): Promise<RecurringActivityGroup>;
+  archive(
+    userId: string,
+    id: string,
+    params: ArchiveMutationParams,
+  ): Promise<RecurringActivityGroup>;
+  unarchive(
+    userId: string,
+    id: string,
+    params: RevisionMutationParams,
+  ): Promise<RecurringActivityGroup>;
+  softDelete(
+    userId: string,
+    id: string,
+    params: SoftDeleteMutationParams,
+  ): Promise<RecurringActivityGroup>;
+  restore(
+    userId: string,
+    id: string,
+    params: RevisionMutationParams,
+  ): Promise<RecurringActivityGroup>;
+}
+
+export interface RecurrenceRuleVersionRepository {
+  listByGroup(
+    userId: string,
+    recurringGroupId: string,
+  ): Promise<readonly RecurrenceRuleVersion[]>;
+  create(entity: RecurrenceRuleVersion): Promise<RecurrenceRuleVersion>;
 }
 
 // ActivityStep (no archived_at column)
@@ -647,8 +750,10 @@ export interface RepositoryRegistry {
   readonly projects: ProjectRepository;
   readonly activities: ActivityRepository;
   readonly activitySteps: ActivityStepRepository;
-  // Optional during Wave 1 until Wave 2 DrizzleUnitOfWork wires createDrizzleHabitCheckinRepository.
+  // Optional during Wave 1 until Wave 2 DrizzleUnitOfWork wires these repositories.
   readonly habitCheckins?: HabitCheckinRepository;
+  readonly recurringGroups?: RecurringGroupRepository;
+  readonly recurrenceRuleVersions?: RecurrenceRuleVersionRepository;
   readonly notes: NoteRepository;
   readonly relations: RelationRepository;
   readonly progressReader: ProgressReaderRepository;

@@ -12,6 +12,8 @@ export type CoreEntityType =
   | "activity"
   | "activity_step"
   | "habit_checkin"
+  | "recurring_activity_group"
+  | "recurrence_rule_version"
   | "note";
 
 export type ChangeLogEntityType =

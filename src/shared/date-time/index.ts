@@ -31,10 +31,25 @@ export {
   getLocalDateParts,
   formatLocalIsoDate,
   getLocalDayBoundsUtc,
+  resolveLocalDateTimeUtc,
   type InstantInput,
   type LocalDateParts,
   type LocalDayBoundsUtc,
 } from "./timezone";
+
+export {
+  getMonthLengthInCalendar,
+  toCalendarDateParts,
+  fromCalendarDateParts,
+  resolveMonthlyOccurrenceIsoDate,
+  resolveYearlyOccurrenceIsoDate,
+  getWeekIndexForCalendar,
+  type RecurrenceCalendarSystem,
+  type RecurrenceMonthDayOverflowPolicy,
+  type CalendarDateParts,
+  type ResolveMonthlyOccurrenceParams,
+  type ResolveYearlyOccurrenceParams,
+} from "./recurrence";
 
 export {
   JALALI_MONTH_NAMES,

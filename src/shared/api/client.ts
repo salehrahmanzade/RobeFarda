@@ -2,6 +2,7 @@ import type {
   ActivityDto,
   ActivityQuery,
   ActivityStepDto,
+  CancelRecurringFollowingInput,
   ConvertActivityTypeInput,
   ConvertNoteToActivityInput,
   CreateActivityInput,
@@ -11,9 +12,13 @@ import type {
   CreateMilestoneInput,
   CreateNoteInput,
   CreateProjectInput,
+  CreateRecurringGroupInput,
   CreateRoadmapInput,
   CreateTagInput,
   CreateVisionInput,
+  DeleteHabitCheckinInput,
+  EditRecurringFollowingInput,
+  GenerateRecurringOccurrencesInput,
   GoalDto,
   GoalQuery,
   HabitCheckinDto,
@@ -24,6 +29,7 @@ import type {
   LifeAreaQuery,
   LinkRelationInput,
   ListHabitCheckinsQueryInput,
+  ListRecurringGroupsQueryInput,
   MilestoneDto,
   MilestoneQuery,
   NoteDto,
@@ -32,12 +38,15 @@ import type {
   ProjectDto,
   ProjectQuery,
   RecordHabitCheckinInput,
+  RecurrenceRuleVersionDto,
+  RecurringActivityGroupDto,
+  RecurringGroupWithDetailsDto,
   RelationKindDto,
   RelationLinkDto,
   RevisionActionInput,
-  DeleteHabitCheckinInput,
   RoadmapDto,
   RoadmapQuery,
+  StopRecurringGroupInput,
   TagDto,
   TagQuery,
   UnlinkRelationInput,
@@ -95,8 +104,25 @@ export type ActivityStepRecord = JsonSerialized<ActivityStepDto>;
 export type HabitCheckinRecord = JsonSerialized<HabitCheckinDto>;
 export type HabitDaySummaryRecord = JsonSerialized<HabitDaySummaryDto>;
 export type HabitOverviewRecord = JsonSerialized<HabitOverviewDto>;
+export type RecurringActivityGroupRecord =
+  JsonSerialized<RecurringActivityGroupDto>;
+export type RecurrenceRuleVersionRecord =
+  JsonSerialized<RecurrenceRuleVersionDto>;
+export type RecurringGroupWithDetailsRecord =
+  JsonSerialized<RecurringGroupWithDetailsDto>;
 export type NoteRecord = JsonSerialized<NoteDto>;
 export type RelationLinkRecord = JsonSerialized<RelationLinkDto>;
+
+export interface GenerateRecurringOccurrencesResultRecord {
+  readonly group: RecurringActivityGroupRecord;
+  readonly createdOccurrences: readonly ActivityRecord[];
+  readonly occurrences: readonly ActivityRecord[];
+}
+
+export interface CancelOrStopRecurringGroupResultRecord {
+  readonly group: RecurringActivityGroupRecord;
+  readonly cancelledActivities: readonly ActivityRecord[];
+}
 
 export interface RecordHabitCheckinResult {
   readonly checkin: HabitCheckinRecord;
@@ -638,6 +664,101 @@ export function createApiClient(config: ApiClientConfig = {}) {
           method: "GET",
           path: "/habits/overview",
           query,
+          options,
+        }),
+    },
+
+    recurrenceGroups: {
+      list: (
+        query?: Partial<ListRecurringGroupsQueryInput>,
+        options?: ApiRequestOptions,
+      ) =>
+        request<RecurringActivityGroupRecord[]>({
+          method: "GET",
+          path: "/recurrence-groups",
+          query,
+          options,
+        }),
+      create: (
+        input: CreateRecurringGroupInput,
+        options?: ApiRequestOptions,
+      ) =>
+        request<RecurringGroupWithDetailsRecord>({
+          method: "POST",
+          path: "/recurrence-groups",
+          body: input,
+          options,
+        }),
+      get: (id: string, options?: ApiRequestOptions) =>
+        request<RecurringGroupWithDetailsRecord>({
+          method: "GET",
+          path: `/recurrence-groups/${encodeURIComponent(id)}`,
+          options,
+        }),
+      generate: (
+        id: string,
+        input?: GenerateRecurringOccurrencesInput,
+        options?: ApiRequestOptions,
+      ) =>
+        request<GenerateRecurringOccurrencesResultRecord>({
+          method: "POST",
+          path: `/recurrence-groups/${encodeURIComponent(id)}/generate`,
+          body: input,
+          options,
+        }),
+      editFollowing: (
+        id: string,
+        input: EditRecurringFollowingInput,
+        options?: ApiRequestOptions,
+      ) =>
+        request<RecurringGroupWithDetailsRecord>({
+          method: "POST",
+          path: `/recurrence-groups/${encodeURIComponent(id)}/edit-following`,
+          body: input,
+          options,
+        }),
+      cancelFollowing: (
+        id: string,
+        input: CancelRecurringFollowingInput,
+        options?: ApiRequestOptions,
+      ) =>
+        request<CancelOrStopRecurringGroupResultRecord>({
+          method: "POST",
+          path: `/recurrence-groups/${encodeURIComponent(id)}/cancel-following`,
+          body: input,
+          options,
+        }),
+      stop: (
+        id: string,
+        input?: StopRecurringGroupInput,
+        options?: ApiRequestOptions,
+      ) =>
+        request<CancelOrStopRecurringGroupResultRecord>({
+          method: "POST",
+          path: `/recurrence-groups/${encodeURIComponent(id)}/stop`,
+          body: input,
+          options,
+        }),
+      delete: (
+        id: string,
+        input?: RevisionActionInput,
+        options?: ApiRequestOptions,
+      ) =>
+        request<RecurringActivityGroupRecord>({
+          method: "DELETE",
+          path: `/recurrence-groups/${encodeURIComponent(id)}`,
+          body: input,
+          options,
+        }),
+      restore: (
+        id: string,
+        input?: RevisionActionInput,
+        options?: ApiRequestOptions,
+      ) =>
+        request<RecurringActivityGroupRecord>({
+          method: "POST",
+          path: `/recurrence-groups/${encodeURIComponent(id)}/restore`,
+          body: input,
           options,
         }),
     },

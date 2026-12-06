@@ -11,10 +11,16 @@ import { WorkspacePageHeader, useInspector } from "@/components/layout";
 import {
   type ActivityRecord,
   type HabitOverviewRecord,
+  type RecurringActivityGroupRecord,
   apiClient,
 } from "@/components/lib/api-client";
 import { Badge, Button, EmptyState, useToast } from "@/components/ui";
-import type { ActivityTypeDto, UpdateActivityInput } from "@/shared/contracts";
+import type {
+  ActivityTypeDto,
+  CreateRecurringGroupInput,
+  UpdateActivityInput,
+} from "@/shared/contracts";
+import { RecurringGroupsStrip } from "./recurrence-panel";
 import { TodayActivityCard } from "./today-activity-card";
 import {
   type RelationCatalog,
@@ -56,6 +62,9 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
   const [habitOverviewById, setHabitOverviewById] = React.useState<
     Readonly<Record<string, HabitOverviewRecord>>
   >({});
+  const [recurringGroups, setRecurringGroups] = React.useState<
+    readonly RecurringActivityGroupRecord[]
+  >([]);
   const [catalog, setCatalog] = React.useState<RelationCatalog>({
     tags: [],
     lifeAreas: [],
@@ -72,6 +81,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
   const [busyActivityId, setBusyActivityId] = React.useState<string | null>(
     null,
   );
+  const [busyGroupId, setBusyGroupId] = React.useState<string | null>(null);
   const isBackgroundRefreshingRef = React.useRef(false);
 
   const fetchWorkspaceData = React.useCallback(async () => {
@@ -80,6 +90,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       openItems,
       inactiveItems,
       habitOverviews,
+      groupList,
       tagList,
       lifeAreaList,
       projectList,
@@ -90,6 +101,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       apiClient.activities.list({ completionState: "open" }),
       activeTab === "archived_deleted" ? apiClient.activities.list({ inactiveOnly: true }) : [],
       apiClient.habits.overview({ days: 14 }),
+      apiClient.recurrenceGroups.list({ includeDeleted: false }),
       apiClient.tags.list({ includeDeleted: false }),
       apiClient.lifeAreas.list({
         includeArchived: false,
@@ -126,6 +138,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
         left.sortKey < right.sortKey ? -1 : left.sortKey > right.sortKey ? 1 : left.id.localeCompare(right.id),
       ),
       habitOverviewById: nextOverviewById,
+      recurringGroups: groupList,
       catalog: {
         tags: tagList,
         lifeAreas: lifeAreaList,
@@ -142,6 +155,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       const data = await fetchWorkspaceData();
       setActivities(data.activityList);
       setHabitOverviewById(data.habitOverviewById);
+      setRecurringGroups(data.recurringGroups);
       setCatalog(data.catalog);
     } catch (error) {
       const msg = translateTodayApiError(error);
@@ -162,6 +176,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
         if (cancelled) return;
         setActivities(data.activityList);
         setHabitOverviewById(data.habitOverviewById);
+        setRecurringGroups(data.recurringGroups);
         setCatalog(data.catalog);
       })
       .catch((error: unknown) => {
@@ -222,6 +237,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       const data = await fetchWorkspaceData();
       setActivities(data.activityList);
       setHabitOverviewById(data.habitOverviewById);
+      setRecurringGroups(data.recurringGroups);
       setCatalog(data.catalog);
     } catch {
       // Ignore silent background refresh failures; explicit actions surface errors.
@@ -304,6 +320,108 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       }
     },
     [activeTab, handleApiFailure, refreshHabitOverviews, toast, todayIso],
+  );
+
+  const handleCreateRecurringGroup = React.useCallback(
+    async (input: CreateRecurringGroupInput): Promise<boolean> => {
+      setIsCreating(true);
+      try {
+        const result = await apiClient.recurrenceGroups.create(input);
+        setRecurringGroups((prev) => [
+          result.group,
+          ...prev.filter((item) => item.id !== result.group.id),
+        ]);
+        setActivities((prev) => {
+          const merged = new Map(prev.map((item) => [item.id, item]));
+          for (const occ of result.occurrences) {
+            merged.set(occ.id, occ);
+          }
+          return [...merged.values()].sort((left, right) =>
+            left.sortKey < right.sortKey
+              ? -1
+              : left.sortKey > right.sortKey
+                ? 1
+                : left.id.localeCompare(right.id),
+          );
+        });
+        if (activeTab !== "all_open") {
+          setActiveTab("all_open");
+        }
+        toast({
+          title: "گروه تکرار ایجاد شد",
+          description:
+            result.occurrences.length > 0
+              ? `${formatNumberFa(result.occurrences.length)} نوبت آینده ایجاد شد و در «همه کارهای باز» قابل مشاهده است.`
+              : "گروه تکرار با موفقیت ثبت شد.",
+          variant: "success",
+        });
+        return true;
+      } catch (error) {
+        handleApiFailure(error);
+        return false;
+      } finally {
+        setIsCreating(false);
+      }
+    },
+    [activeTab, handleApiFailure, toast],
+  );
+
+  const handleGenerateRecurringGroup = React.useCallback(
+    async (group: RecurringActivityGroupRecord) => {
+      setBusyGroupId(group.id);
+      try {
+        const result = await apiClient.recurrenceGroups.generate(group.id, {
+          horizonDays: 60,
+        });
+        const data = await fetchWorkspaceData();
+        setActivities(data.activityList);
+        setHabitOverviewById(data.habitOverviewById);
+        setRecurringGroups(data.recurringGroups);
+        setCatalog(data.catalog);
+        toast({
+          title:
+            result.createdOccurrences.length > 0
+              ? "نوبت‌های آینده تولید شدند"
+              : "نوبت جدیدی برای این بازه وجود نداشت",
+          description:
+            result.createdOccurrences.length > 0
+              ? `${formatNumberFa(result.createdOccurrences.length)} نوبت جدید به فهرست اضافه شد.`
+              : "تمام نوبت‌های بازه ۶۰ روز آینده از قبل ساخته شده‌اند.",
+          variant: result.createdOccurrences.length > 0 ? "success" : "info",
+        });
+      } catch (error) {
+        handleApiFailure(error);
+      } finally {
+        setBusyGroupId(null);
+      }
+    },
+    [fetchWorkspaceData, handleApiFailure, toast],
+  );
+
+  const handleStopRecurringGroup = React.useCallback(
+    async (group: RecurringActivityGroupRecord) => {
+      setBusyGroupId(group.id);
+      try {
+        const result = await apiClient.recurrenceGroups.stop(group.id, {
+          baseServerRevision: group.serverRevision,
+        });
+        const data = await fetchWorkspaceData();
+        setActivities(data.activityList);
+        setHabitOverviewById(data.habitOverviewById);
+        setRecurringGroups(data.recurringGroups);
+        setCatalog(data.catalog);
+        toast({
+          title: "گروه تکرار متوقف شد",
+          description: `${formatNumberFa(result.cancelledActivities.length)} نوبت باز آینده لغو شد.`,
+          variant: "info",
+        });
+      } catch (error) {
+        handleApiFailure(error);
+      } finally {
+        setBusyGroupId(null);
+      }
+    },
+    [fetchWorkspaceData, handleApiFailure, toast],
   );
 
   const handleUpdateActivity = React.useCallback(
@@ -605,6 +723,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
             key={activity.id}
             activity={activity}
             todayIso={todayIso}
+            timezone={timezone}
             habitOverview={habitOverviewById[activity.id] ?? null}
             catalog={catalog}
             isMutating={busyActivityId === activity.id}
@@ -614,7 +733,8 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
             onArchiveToggle={handleArchiveToggle}
             onSoftDelete={handleSoftDelete}
             onRestore={handleRestore}
-            onNeedRefresh={() => void loadWorkspaceData()}
+            onNeedRefresh={loadWorkspaceData}
+            onSelectReplacementActivity={setSelectedActivityId}
           />
         ),
       };
@@ -629,6 +749,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
       handleSoftDelete,
       handleUpdateActivity,
       loadWorkspaceData,
+      timezone,
       todayIso,
       upsertHabitOverview,
     ],
@@ -712,8 +833,18 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
 
       <TodayQuickCapture
         activeTab={activeTab}
+        timezone={timezone}
+        todayIso={todayIso}
         isSubmitting={isCreating}
         onCreate={handleCreateActivity}
+        onCreateRecurring={handleCreateRecurringGroup}
+      />
+
+      <RecurringGroupsStrip
+        groups={recurringGroups}
+        busyGroupId={busyGroupId}
+        onGenerateGroup={handleGenerateRecurringGroup}
+        onStopGroup={handleStopRecurringGroup}
       />
 
       {isLoading && activities.length === 0 ? (
@@ -786,6 +917,7 @@ export function TodayWorkspace({ timezone }: { readonly timezone: string }) {
                         isOpen && selectedActivityId === activity.id
                       }
                       todayIso={todayIso}
+                      timezone={timezone}
                       isBusy={busyActivityId === activity.id}
                       onSelect={handleSelectActivity}
                       onToggleComplete={handleToggleComplete}
