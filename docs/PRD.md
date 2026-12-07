@@ -10,7 +10,7 @@
 **LifeOS** is a **goal-driven, offline-capable, AI-native personal life management system** (`Personal-first`, architected from day one for clean multi-user expansion via `user_id` and Composite Tenant FKs).
 
 - **Persian-First & RTL Ergonomics:** Built natively for Persian (`fa-IR`), `RTL` layout direction, and the **Jalali (شمسی)** calendar (`ش، ی، د، س، چ، پ، ج`) alongside seamless `LTR` and Gregorian/IANA timezone support.
-- **Visual Identity (*Canopy & Clarity*):** Defined in [`DESIGN.md`](../DESIGN.md) — Forest Botanical palette (`#1B4332`, `#40916C`, `#52B788`, `#E09F3E`), `Vazirmatn` + `Inter` with `tabular-nums`, Light (*Morning Mist & Canopy*) and Dark (*Midnight Woods*) modes, 3-pane desktop workspace (`68px` nav rail, central timeline/canvas, `340–380px` contextual inspector drawer), and living botanical feedback.
+- **Visual Identity:** The shared workspace follows the RobeFarda showcase, with calm surfaces, compact summaries, clear Persian RTL and botanical accents. The goal experience uses the Living World concepts for a landscape with parallel routes, Project flags and Milestone checkpoints, paired with a structured Roadmap view. Both use the themes, responsive shell and shared components defined in [`DESIGN.md`](../DESIGN.md).
 - **PostgreSQL as Single Source of Truth:** Domain data, account sessions, sync state and AI proposals/audit logs live in PostgreSQL. The target is 44 tables across core, accounts and AI.
 
 ---
@@ -32,7 +32,7 @@ Every feature works completely offline or without AI provider credentials:
 - **Clarify → Propose → Visual Preview → Approve → Apply:**
   1. Asks at most 1–2 concise clarifying questions when critical ambiguity exists (never ceremonial questions for optional fields).
   2. Outputs a structured `AIProposal` (`ai_proposals`) instead of mutating core tables.
-  3. Renders proposed structures as **Ghost Nodes** (dashed `#52B788` border, `✨ پیشنهاد AI` badge per `DESIGN.md`) on the Living World / inspector preview.
+  3. Renders proposed structures in the Living World or inspector preview using a dashed outline, a soft tint and the explicit label «پیشنهاد هوش مصنوعی» defined in [`DESIGN.md`](../DESIGN.md).
   4. User edits, unchecks items, approves, or rejects.
   5. Approved mutations verify `base_server_revision`, execute atomically through `src/application/` Use Cases, append `change_log.seq`, and write an `ai_audit_events` record containing a compensating `undo_plan`.
 - **Prompt Injection Defense:** `notes` text and external calendar event payloads are explicitly fenced as untrusted data inside prompts.

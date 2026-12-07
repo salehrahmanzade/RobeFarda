@@ -24,7 +24,7 @@
 2. **`docs/schema-reference-v0.2.0.sql`** + بخش SQL در **`docs/ai_native_lifeos_v0_2_0.md`** (سند `09` — منبع حقیقت ساختار دیتابیس، شامل یادداشت‌های اصلاحی `docs/ARCHITECTURE.md`)
 3. **`docs/lifeos_v0_2_0.md`** (همان سند `08` — اصلاحیه‌های قطعی v0.2.0 بر نسخه اولیه)
 4. **`docs/ai_native_lifeos_v0_2_0.md`** (همان سند `09`) و **`docs/LifeOS-AI-Native-Requirements.fa.md`** (مشخصات AI Brain، Living World و اتصالات)
-5. **`DESIGN.md`** (سیستم طراحی بصری *Canopy & Clarity*، توکن‌های رنگ و قوانین اجباری `RTL`)
+5. **`DESIGN.md`** (سیستم طراحی RobeFarda، مرجع تصویری هر بخش، تم‌های *Morning Mist & Canopy* و *Midnight Woods* و قواعد `RTL`)
 6. **اسناد تجمیعی مهندسی و محصول:** **`docs/PRD.md`**، **`docs/ARCHITECTURE.md`**، **`docs/STATUS.md`** و **`docs/adr/`** (تلفیق فلسفه محصول، مرزهای معماری، وضعیت زنده و ADRها)
 7. **اسناد پایه `docs/00-README.md` تا `docs/07-invariants-open-decisions.md` (نسخه v0.1.0)** (تنها در بخش‌هایی که توسط سند `08` یا `schema-reference-v0.2.0.sql` نقض یا اصلاح نشده‌اند)
 8. **فولدرهای مرجع در ریشه پروژه (با رعایت دقیق مرز لایسنس):**

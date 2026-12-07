@@ -10,7 +10,7 @@
 ```text
 src/
 ├── app/                 # Next.js Pages, Layouts, Route Handlers (HTTP boundary only)
-├── components/          # React UI (DESIGN.md Canopy & Clarity, shadcn/ui, RTL-first)
+├── components/          # React UI (shared RobeFarda patterns from DESIGN.md, shadcn/ui, RTL-first)
 ├── application/         # Use Cases, Repository/UoW Ports, DTOs (sole write path)
 ├── domain/              # Pure Entities, Value Objects, ProgressEngine, Recurrence, DomainError
 ├── infrastructure/      # Concrete Adapters: db/ (Drizzle), sync/, ai/, calendar/, crypto/

@@ -2,7 +2,7 @@
 
 > **Mandatory Pre-Read Protocol:** Before creating, editing, or deleting any file or running any schema/architecture command in `c:\Users\Saleh\Desktop\RobeFarda`, you **MUST** read:
 > 1. [`AGENTS.md`](AGENTS.md) — Authoritative Constitution, Tech Stack, Domain Invariants & 6-Phase Roadmap
-> 2. [`DESIGN.md`](DESIGN.md) — *Canopy & Clarity* Visual Language, Forest Botanical Tokens & Mandatory RTL Rules
+> 2. [`DESIGN.md`](DESIGN.md) — RobeFarda visual references, botanical themes, shared components and RTL rules
 > 3. [`docs/STATUS.md`](docs/STATUS.md) — Live Phase Progress, Verified Environment State & Open Risks
 
 For deeper context, consult [`docs/PRD.md`](docs/PRD.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/adr/`](docs/adr/), and the micro `README.md` inside each `src/*` directory.
