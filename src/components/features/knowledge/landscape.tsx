@@ -1,347 +1,213 @@
 "use client";
-import { useState } from "react";
-import { Check, Flag, MapPin, Mountain } from "lucide-react";
-import type { KnowledgeKey, KnowledgeNode } from "@/shared/contracts/knowledge";
-import {
-  fa,
-  growth,
-  percent,
-  routeStops,
-  type WorldIndex,
-} from "./world-model";
 
-const terrain = [
-  [
-    [8, 78],
-    [27, 68],
-    [22, 58],
-    [49, 50],
-    [51, 40],
-    [68, 32],
-    [79, 17],
-  ],
-  [
-    [20, 91],
-    [47, 81],
-    [62, 71],
-    [55, 61],
-    [76, 51],
-    [85, 34],
-    [79, 17],
-  ],
+import { useId, useRef, useState } from "react";
+import { Check, Flag, GraduationCap, MapPin, Minus, Plus, RefreshCw, Target } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import type { KnowledgeKey, KnowledgeNode } from "@/shared/contracts/knowledge";
+import { formatJalaliDate } from "@/shared/date-time";
+import { JourneyMetrics, JourneySummary } from "./journey-summary";
+import { placeRouteMarkers } from "./route-markers";
+import { fa, growth, percent, routeStops, type WorldIndex } from "./world-model";
+
+const lanes = [
+  {
+    path: "M16 62 C22 59 23 59 29 57 S35 54 40 51 S47 47 52 46 S60 42 65 36 S74 34 70 31",
+    plants: [[20, 60], [28, 61], [38, 50], [51, 48], [59, 39], [65, 38]],
+    label: [36, 27],
+  },
+  {
+    path: "M20 87 C26 91 34 93 43 88 S51 82 64 77 S71 76 76 72 S88 65 83 62",
+    plants: [[25, 87], [34, 90], [43, 86], [59, 79], [66, 76], [81, 69]],
+    label: [85, 55],
+  },
 ];
-// A single Catmull–Rom curve drives both the painted road and all landmark positions.
-function sample(points: number[][], fraction: number) {
-  const v = fraction * (points.length - 1);
-  const i = Math.min(Math.floor(v), points.length - 2),
-    t = v - i;
-  const a = points[Math.max(0, i - 1)]!,
-    b = points[i]!,
-    c = points[i + 1]!,
-    d = points[Math.min(points.length - 1, i + 2)]!;
-  return [0, 1].map((axis) => {
-    const p = a[axis]!,
-      q = b[axis]!,
-      r = c[axis]!,
-      s = d[axis]!;
-    return (
-      q +
-      0.5 *
-        t *
-        (r - p + t * (2 * p - 5 * q + 4 * r - s + t * (3 * q - p - 3 * r + s)))
-    );
-  });
-}
-function path(points: number[][], fraction = 1) {
-  const steps = Math.ceil(80 * fraction);
-  if (!steps) return "";
-  return Array.from(
-    { length: steps + 1 },
-    (_, i) =>
-      (i === 0 ? "M" : "L") +
-      sample(points, (fraction * i) / steps)
-        .map((n) => n.toFixed(2))
-        .join(" "),
-  ).join(" ");
-}
-function position(points: number[][], fraction: number) {
-  const [x, y] = sample(points, fraction);
-  return { left: x + "%", top: y + "%" };
-}
-const colors = ["#23684e", "#624888", "#285d85", "#86572c"];
-export function routeColor(index: number) {
-  return colors[index % colors.length]!;
-}
+const colors = ["#248753", "#6745a6", "#28699a", "#966331"];
+const lights = ["#a1e065", "#d5a2ff", "#91dfff", "#ffd081"];
+export const routeColor = (index: number) => colors[index % colors.length]!;
+const position = ([x, y]: readonly number[]) => ({ left: x + "%", top: y + "%" });
+type Inspect = (node: KnowledgeNode, restoreFocusTo?: HTMLElement) => void;
 
 function Trail({
-  route,
-  lane,
-  index,
-  color,
-  selected,
-  onSelect,
+  route, lane, order, index, timeZone, selected, onSelect,
 }: {
   route: KnowledgeNode;
   lane: number;
+  order: number;
   index: WorldIndex;
-  color: string;
-  selected: KnowledgeKey;
-  onSelect: (n: KnowledgeNode) => void;
+  timeZone: string;
+  selected?: KnowledgeKey;
+  onSelect: Inspect;
 }) {
   const stops = routeStops(index, route);
-  const [page, setPage] = useState(0);
-  const pages = Math.max(1, Math.ceil(stops.length / 3)),
-    activePage = Math.min(page, pages - 1);
-  const visible = stops.slice(activePage * 3, activePage * 3 + 3);
-  const points = terrain[lane]!,
-    d = path(points);
-  const { level } = growth(route.progress);
-  const next = visible.find(
-    (n) => n.kind === "milestone" && n.status !== "completed",
-  );
+  const markers = placeRouteMarkers(stops, lane);
+  const geometry = lanes[lane]!;
+  const color = routeColor(order);
+  const light = lights[order % lights.length];
+  const level = growth(route.progress).level;
+  const journeyStyle = { "--flag-color": color, "--flag-light": light } as React.CSSProperties;
 
   return (
     <>
-      <svg
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className="world-ink"
-        aria-hidden="true"
-      >
-        <path
-          d={d}
-          fill="none"
-          stroke="#58452d"
-          strokeOpacity=".65"
-          strokeWidth="8"
-          vectorEffect="non-scaling-stroke"
-        />
-        <path
-          d={d}
-          fill="none"
-          stroke="#f8e7bb"
-          strokeWidth="5.5"
-          vectorEffect="non-scaling-stroke"
-        />
-        <path
-          d={path(points, (route.progress ?? 0) / 100)}
-          fill="none"
-          stroke={color}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="5"
-          vectorEffect="non-scaling-stroke"
-        />
+      <svg className="world-ink" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style={journeyStyle}>
+        {route.progress !== null && <path d={geometry.path} pathLength="100"
+          strokeDasharray={`${route.progress} 100`} vectorEffect="non-scaling-stroke" />}
       </svg>
-      {Array.from({ length: level * 2 }, (_, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className={"world-plant growth-" + level}
-          style={position(
-            points,
-            0.06 +
-              (((i + 0.5) / (level * 2)) * 0.83 * (route.progress ?? 0)) / 100,
-          )}
-        />
+      {geometry.plants.slice(0, level * 2).map((anchor, index) => (
+        <span key={index} className={`journey-plant growth-${level}`} style={position(anchor)} aria-hidden="true" />
       ))}
-      {visible.map((n, i) => {
-        const Icon =
-          n.kind === "project"
-            ? Flag
-            : n.status === "completed"
-              ? Check
-              : MapPin;
+      <button className="journey-route" type="button" data-lane={lane} style={{ ...position(geometry.label), ...journeyStyle }}
+        onClick={() => onSelect(route)}>
+        <GraduationCap size={23} />
+        <span><strong>{route.title}</strong><span className="journey-route-score">{percent(route)}
+          <progress max={100} value={route.progress ?? undefined} aria-label={route.title} />
+        </span></span>
+      </button>
+      {markers.map(({ x, y, items }, stopIndex) => {
+        const markerStyle = { ...position([x, y]), ...journeyStyle };
+        if (items.length > 1) {
+          return <MarkerGroup key={`${x}:${y}`} route={route} nodes={items} style={markerStyle} onSelect={onSelect} />;
+        }
+        const node = items[0]!;
+        const done = node.status === "completed";
+        const Icon = done ? Check : node.kind === "project" ? Flag : MapPin;
+        const betweenLabels = markers.length > 3 && ![0, Math.floor(markers.length / 2), markers.length - 1].includes(stopIndex);
+        const belowRouteCard = lane === 1 && markers.length > 1 && stopIndex === markers.length - 1;
         return (
-          <button
-            key={n.key + "-" + i}
-            type="button"
-            className="world-marker"
-            data-kind={n.kind}
-            data-picked={selected === n.key}
-            data-done={n.status === "completed"}
-            style={{
-              ...position(points, 0.16 + ((i + 0.5) * 0.59) / visible.length),
-              color,
-            }}
-            aria-label={n.title + "، " + percent(n)}
-            title={n.title}
-            onClick={() => onSelect(n)}
-          >
-            <span className="world-pin">
-              <Icon
-                size={19}
-                fill={
-                  n.kind === "project" && n.status === "completed"
-                    ? "currentColor"
-                    : "none"
-                }
-              />
+          <button key={node.key + stopIndex} className="journey-marker" type="button"
+            aria-label={node.title + "، " + percent(node)}
+            aria-pressed={selected === node.key} data-done={done} data-kind={node.kind}
+            data-dense={markers.length > 6}
+            data-compact={betweenLabels || belowRouteCard}
+            style={markerStyle} onClick={() => onSelect(node)}>
+            <span className="journey-pedestal" aria-hidden="true" />
+            <span className="journey-pole" aria-hidden="true"><span className="journey-cloth"><Icon size={18} /></span></span>
+            <span className="journey-bubble" dir="rtl">
+              <span className="journey-symbol"><Icon size={18} /></span>
+              <span><strong>{node.title}</strong>
+                <small>{node.targetAt ? formatJalaliDate(node.targetAt, timeZone, { style: "medium" }) : percent(node)}</small>
+              </span>
             </span>
-            {(selected === n.key || n.key === next?.key) && (
-              <span className="world-label">{n.title}</span>
-            )}
           </button>
         );
       })}
-      {pages > 1 && (
-        <button
-          className={"world-page lane-" + lane}
-          onClick={() => setPage((activePage + 1) % pages)}
-          aria-label={"ایستگاه‌های بعدی " + route.title}
-        >
-          {route.title} · {fa.format(activePage + 1)} / {fa.format(pages)} ‹
-        </button>
-      )}
     </>
   );
 }
 
+function MarkerGroup({ route, nodes, style, onSelect }: {
+  route: KnowledgeNode;
+  nodes: KnowledgeNode[];
+  style: React.CSSProperties;
+  onSelect: Inspect;
+}) {
+  const [open, setOpen] = useState(false);
+  const choosing = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button ref={trigger} className="journey-marker journey-marker-group" type="button" style={style}
+          aria-label={`${fa.format(nodes.length)} نشانگر در ${route.title}`}>
+          <span className="journey-pedestal" aria-hidden="true" />
+          <span className="journey-group-count" aria-hidden="true">{fa.format(nodes.length)}</span>
+        </button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined} onCloseAutoFocus={(event) => {
+        if (choosing.current) event.preventDefault();
+        choosing.current = false;
+      }}>
+        <DialogTitle>{route.title}</DialogTitle>
+        <ul className="hub-list">
+          {nodes.map((node, index) => <li key={node.key + index}>
+            <button type="button" onClick={() => {
+              choosing.current = true;
+              setOpen(false);
+              onSelect(node, trigger.current ?? undefined);
+            }}>
+              {node.kind === "project" ? <Flag size={17} /> : <MapPin size={17} />}
+              <span>{node.title}</span><b>{percent(node)}</b>
+            </button>
+          </li>)}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function Landscape({
-  goal,
-  routes,
-  routeIndex,
-  index,
-  selected,
-  onSelect,
+  goal, goals, routes, routeIndex, index, selected, onSelect, selectGoal, timeZone, stations, refresh,
 }: {
   goal: KnowledgeNode;
+  goals: KnowledgeNode[];
   routes: KnowledgeNode[];
   routeIndex: number;
   index: WorldIndex;
-  selected: KnowledgeKey;
-  onSelect: (n: KnowledgeNode) => void;
+  selected?: KnowledgeKey;
+  onSelect: Inspect;
+  selectGoal: (key: KnowledgeKey) => void;
+  timeZone: string;
+  stations: KnowledgeNode[];
+  refresh: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
+  const [showStats, setShowStats] = useState(false);
+  const metricsId = useId();
+  const summaryId = useId();
+  const pan = useRef<HTMLDivElement>(null);
   const firstLane = Math.floor(routeIndex / 2) * 2;
   const visible = routes.slice(firstLane, firstLane + 2);
-  const directProjects = index.children(goal.key, "project");
-  const stations = routes.flatMap((route) =>
-    index.children(route.key, "milestone"),
-  );
-  const flags = new Set(
-    [
-      ...directProjects,
-      ...stations.flatMap((station) => index.children(station.key, "project")),
-    ].map((project) => project.key),
-  );
-  const horizon = index.neighbors(goal.key).find((n) => n.kind === "vision");
-  const [flagPage, setFlagPage] = useState(0);
-  const directFlag = directProjects[flagPage % (directProjects.length || 1)];
+  const plants = index.neighbors(goal.key).find((node) => node.kind === "vision");
+
+  function changeZoom(next: number) {
+    setZoom(next);
+    if (next === 1) pan.current?.scrollTo({ left: 0, top: 0 });
+  }
+
   return (
     <section className="world-frame" aria-label="سرزمین تعاملی هدف">
-      <div
-        className="world-pan"
-        tabIndex={0}
-        aria-label="نقشه، برای جابه‌جایی از پیمایش استفاده کنید"
-      >
-        <div
-          className="world-art"
-          style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}
-        >
-          <div className="world-mist" />
-          <div className="world-heading">
-            <Mountain size={19} />
-            <div>
-              <strong>{goal.title}</strong>
-              <small>
-                {fa.format(
-                  stations.filter((station) => station.status === "completed")
-                    .length,
-                )}{" "}
-                از {fa.format(stations.length)} ایستگاه تکمیل‌شده ·{" "}
-                {fa.format(flags.size)} پرچم پروژه
-              </small>
-            </div>
-          </div>
-          {horizon && (
-            <button className="world-horizon" onClick={() => onSelect(horizon)}>
-              چشم‌انداز · {horizon.title}
-            </button>
-          )}
-          {visible.map((r, lane) => (
-            <Trail
-              key={r.key}
-              route={r}
-              lane={lane}
-              index={index}
-              color={routeColor(routes.indexOf(r))}
-              selected={selected}
-              onSelect={onSelect}
-            />
-          ))}
-          <button
-            className="world-summit"
-            aria-label={"قلهٔ " + goal.title + "، " + percent(goal)}
-            onClick={() => onSelect(goal)}
-          >
-            <span>
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="9"
-                  fill="none"
-                  stroke="#d8d2b6"
-                  strokeWidth="3"
-                />
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="9"
-                  fill="none"
-                  stroke="#3e754c"
-                  strokeWidth="3"
-                  pathLength="100"
-                  strokeDasharray={`${goal.progress ?? 0} 100`}
-                  transform="rotate(-90 12 12)"
-                />
-              </svg>
-              {percent(goal)}
-            </span>
-            <small>قلهٔ هدف</small>
-          </button>
-          {directFlag && (
-            <div className="world-base">
-              <button onClick={() => onSelect(directFlag)}>
-                <Flag size={17} />
-                {directFlag.title}
-              </button>
-              {directProjects.length > 1 && (
-                <button
-                  aria-label="پرچم بعدی هدف"
-                  onClick={() => setFlagPage(flagPage + 1)}
-                >
-                  ‹
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+      <div className="journey-heading">
+        <h1>
+          {goals.length > 1 ? (
+            <Select dir="rtl" value={goal.key} onValueChange={(key) => selectGoal(key as KnowledgeKey)}>
+              <SelectTrigger className="journey-goal-trigger" aria-label={`انتخاب هدف، ${goal.title}`}>
+                <Target size={25} aria-hidden="true" /><span>{goal.title}</span>
+              </SelectTrigger>
+              <SelectContent align="start" className="journey-goal-options">
+                {goals.map((option) => <SelectItem key={option.key} value={option.key}>{option.title}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          ) : <><Target size={25} />{goal.title}</>}
+        </h1>
+        {goal.description && <p>{goal.description}</p>}
       </div>
-      <div className="world-zoom">
-        <button
-          aria-label="بزرگ‌نمایی"
-          disabled={zoom >= 2}
-          onClick={() => setZoom(zoom + 0.5)}
-        >
-          ＋
-        </button>
-        <button aria-label="بازگشت به اندازهٔ اصلی" onClick={() => setZoom(1)}>
-          {fa.format(zoom)}×
-        </button>
-        <button
-          aria-label="کوچک‌نمایی"
-          disabled={zoom <= 1}
-          onClick={() => setZoom(zoom - 0.5)}
-        >
-          −
-        </button>
+      <div className="journey-scene" data-stats-open={showStats}>
+        <div ref={pan} className="world-pan" data-zoomed={zoom > 1} tabIndex={0} aria-label="نقشه؛ در نمای بزرگ برای جابه‌جایی پیمایش کنید">
+          <div className="world-art" style={{ "--world-zoom": zoom } as React.CSSProperties}>
+            <div className="world-mist" />
+            {visible.map((route, lane) => <Trail key={route.key} route={route} lane={lane}
+              order={firstLane + lane} index={index} timeZone={timeZone} selected={selected} onSelect={onSelect} />)}
+            <button className="journey-summit" data-done={goal.status === "completed"} type="button"
+              aria-label={`قلهٔ ${goal.title}، ${percent(goal)}`} onClick={() => onSelect(goal)}>
+              <span className="journey-pedestal" aria-hidden="true" />
+              <span className="journey-pole" aria-hidden="true"><span className="journey-cloth"><Flag size={17} /></span></span>
+            </button>
+          </div>
+        </div>
+        <JourneyMetrics goal={goal} stations={stations} timeZone={timeZone} open={showStats}
+          metricsId={metricsId} summaryId={summaryId} toggle={() => setShowStats(!showStats)} />
+        <div id={summaryId} className="journey-summary-overlay" inert={!showStats} aria-hidden={!showStats}>
+          <JourneySummary goal={goal} stations={stations} />
+        </div>
+        <div className="journey-tools">
+          {plants && <button className="journey-vision-link" onClick={() => onSelect(plants)}>{plants.title}</button>}
+          <div className="journey-zoom" aria-label="بزرگ‌نمایی سرزمین">
+            <button aria-label="بزرگ‌نمایی" disabled={zoom >= 2} onClick={() => changeZoom(zoom + .5)}><Plus size={17} /></button>
+            <button aria-label="بازگشت به اندازهٔ اصلی" onClick={() => changeZoom(1)}>{fa.format(zoom)}×</button>
+            <button aria-label="کوچک‌نمایی" disabled={zoom <= 1} onClick={() => changeZoom(zoom - .5)}><Minus size={17} /></button>
+            <button aria-label="تازه‌سازی سرزمین" onClick={refresh}><RefreshCw size={15} /></button>
+          </div>
+        </div>
       </div>
     </section>
   );

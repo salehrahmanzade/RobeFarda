@@ -26,6 +26,11 @@
 
   /* Morning Mist & Canopy — Light Mode */
   --bg-canvas: #f4f7f5;
+  --workspace-top: #e4edee;
+  --workspace-background: linear-gradient(160deg, #e4edee, #edf2f0 36%, #dce9e2);
+  --workspace-glass: #fbfcfbdb;
+  --workspace-feedback: #dfede4;
+  --workspace-shadow: 0 7px 22px #15392b13;
   --bg-surface: #ffffff;
   --bg-subtle: #edf3ef;
   --border-subtle: #dce7e0;
@@ -73,6 +78,11 @@
 
   /* Midnight Woods — Dark Mode */
   --bg-canvas: #0b1712;
+  --workspace-top: #122820;
+  --workspace-background: linear-gradient(155deg, #122820, #0b1915 55%, #153024);
+  --workspace-glass: #172e25ed;
+  --workspace-feedback: #234737;
+  --workspace-shadow: 0 7px 22px #0005;
   --bg-surface: #12241c;
   --bg-subtle: #193227;
   --border-subtle: #234234;

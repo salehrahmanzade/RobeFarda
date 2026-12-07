@@ -40,8 +40,11 @@ export function createKnowledgeReader(db: DbExecutor): KnowledgeReader {
         const rank = "sortKey" in table ? table.sortKey : table.name;
         const activityType =
           "completionState" in table ? table.type : sql`null::text`;
+        const target = "targetAt" in table ? table.targetAt : "dueAt" in table ? table.dueAt : sql`null::timestamptz`;
+        const description = kind === "goal" ? s.goals.description : sql`null::text`;
         return sql`select ${table.id} as id, ${kind}::text as kind, ${title} as title,
           left(${detail}, 480) as detail, ${status} as status, ${archived} as archived, ${rank} as rank,
+          left(${description}, 480) as description, to_jsonb(${target}) #>> '{}' as "targetAt",
           ${activityType} as "activityType", ${table.serverRevision}::float8 as revision
           from ${table} where ${table.userId} = ${userId} and ${table.deletedAt} is null`;
       }
@@ -93,7 +96,7 @@ export function createKnowledgeReader(db: DbExecutor): KnowledgeReader {
       ];
       return (
         await db.execute<KnowledgeRecord & Record<string, unknown>>(sql`
-        select id, kind, title, detail, status, archived, "activityType", revision from (${sql.join(parts, sql` union all `)}) nodes
+        select id, kind, title, detail, description, "targetAt", status, archived, "activityType", revision from (${sql.join(parts, sql` union all `)}) nodes
         order by kind, rank collate "C", id`)
       ).rows;
     },

@@ -103,11 +103,12 @@ Today actions send the expected local date. The server rejects delayed writes or
 - The inspector shows real neighbors, calculation mode, status and next open activity. Completing an open task or todo uses the existing revision-checked Activity API. The world refreshes after the write, on foreground return and on a 30-second visible-tab poll. A user-scoped change-log and habit-local-day token avoids rebuilding an unchanged world.
 - PostgreSQL supplies a repeatable-read snapshot. Entity labels, edges and progress are consistent across concurrent edits. Invalid weights are surfaced on affected nodes. No schema migration is necessary. The v1 reader loads one account's graph per changed snapshot. Benchmark larger accounts before choosing a root-scoped or paginated projection.
 - TypeScript, ESLint, production build and all 196 tests across 30 files passed. Authenticated PostgreSQL tests cover shared activity deduplication, invalid weights, tenant boundaries, tombstones and habit-local midnight. A production Chromium check exercised a two-route goal at widths from 375 to 1440 px, activity completion, progress propagation, graph traversal, mobile sheets, reduced motion and both themes.
+- The approved design pass added the shared forest navigation, a full-height desktop terrain, a goal picker in the map heading and synchronized progress overlays. Dense routes use the road and bridge anchors, with grouped markers for additional stops. The final suite passed 198 tests across 31 files. Chromium verified the terrain at 1280 × 720, 1440 × 900 and 1917 × 866, plus mobile, goal switching, both alternate views and opening a grouped marker. The design pass required no schema migration.
 
 <details>
 <summary>Living World illustration sources</summary>
 
-The built-in ImageGen tool produced original artwork. The optimized assets are in `public/world/`. The UI adds all roads, progress, interactive labels and markers at runtime.
+The approved desktop redesign uses `public/world/roadmap-terrain.webp` and `public/world/roadmap-cover.webp`. The terrain contains the stone roads, bridge and castle. The UI draws progress tint, luminous flags and interactive labels separately. The prompt below describes the initial Phase 3 terrain, which the approved redesign replaced.
 
 **Terrain prompt**
 

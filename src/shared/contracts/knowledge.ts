@@ -15,6 +15,8 @@ export interface KnowledgeNode {
   kind: KnowledgeKind;
   title: string;
   detail: string | null;
+  description?: string | null;
+  targetAt?: string | null;
   status: string | null;
   archived: boolean;
   activityType: "task" | "todo" | "habit" | null;

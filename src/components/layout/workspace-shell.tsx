@@ -6,15 +6,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarCheck2,
-  CalendarDays,
+  ChevronDown,
   FolderKanban,
+  House,
+  Leaf,
   Mountain,
   Menu,
   Moon,
   NotebookPen,
   PanelLeftOpen,
   Settings,
-  Sprout,
   Sun,
   Timer,
   Target,
@@ -22,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useTheme } from "@/components/ui/theme-provider";
 import {
   Tooltip,
@@ -32,6 +33,8 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/shared/utils/cn";
 import { JalaliDatePill } from "./jalali-date-pill";
+import { WorkspaceLookup } from "./workspace-lookup";
+import "./workspace-shell.css";
 
 export interface InspectorPayload {
   readonly id?: string;
@@ -174,13 +177,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/today", label: "امروز", Icon: CalendarCheck2 },
-  { href: "/planner", label: "برنامه‌ریز", Icon: CalendarDays },
-  { href: "/focus", label: "تمرکز", Icon: Timer },
+  { href: "/today", label: "امروز", Icon: House },
   { href: "/goals", label: "اهداف", Icon: Target },
-  { href: "/knowledge", label: "سرزمین من", Icon: Mountain },
   { href: "/projects", label: "پروژه‌ها", Icon: FolderKanban },
+  { href: "/planner", label: "برنامه‌ریز", Icon: CalendarCheck2 },
+  { href: "/focus", label: "تمرکز", Icon: Timer },
   { href: "/notes", label: "یادداشت‌ها", Icon: NotebookPen },
+  { href: "/knowledge", label: "سرزمین من", Icon: Mountain },
   { href: "/settings", label: "تنظیمات", Icon: Settings },
   { href: "/profile", label: "پروفایل", Icon: UserRound },
 ];
@@ -256,10 +259,12 @@ function InspectorPanelContent({
 
 function WorkspaceShellInner({
   children,
+  displayName,
   timezone,
   calendarPreference,
 }: {
   readonly children: React.ReactNode;
+  readonly displayName: string;
   readonly timezone: string;
   readonly calendarPreference: "jalali" | "gregorian";
 }) {
@@ -289,6 +294,8 @@ function WorkspaceShellInner({
   );
 
   const pageTitle = headerMeta.title ?? resolveRouteTitle(pathname);
+  const isWorld = isRouteActive(pathname, "/knowledge");
+  const profileInitial = Array.from(displayName.trim())[0];
   const showInspector = isOpen && inspector !== null;
   const themeLabel =
     theme === "dark" ? "تغییر به تم روشن" : "تغییر به تم تاریک";
@@ -296,27 +303,27 @@ function WorkspaceShellInner({
   return (
     <TooltipProvider delayDuration={200}>
       <WorkspaceHeaderContext.Provider value={headerContextValue}>
-        <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] md:flex">
-          {/* Right Navigation Rail (Desktop 68px, Start side in RTL) */}
+        <div className={cn("workspace-layout min-h-screen text-[var(--text-primary)] md:flex", isWorld && "workspace-layout-world")}>
           <aside
             aria-label="ناوبری اصلی"
-            className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-[68px] md:shrink-0 md:flex-col md:items-center md:justify-between md:border-e md:border-[var(--border-subtle)] md:bg-[var(--bg-surface)] md:py-4"
+            className="workspace-rail hidden md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:items-center"
           >
             <Tooltip>
               <TooltipTrigger asChild>
                 <Link
                   href="/today"
                   aria-label="صفحه امروز LifeOS"
-                  className="forest-transition flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--tint-moss)] text-[#1B4332] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-sprout)] dark:text-[#52B788]"
+                  className="workspace-brand"
                 >
-                  <Sprout className="h-5 w-5" aria-hidden="true" />
+                  <Leaf size={36} aria-hidden="true" />
+                  <span>RobeFarda</span>
                 </Link>
               </TooltipTrigger>
               <TooltipContent side="left">LifeOS · Canopy</TooltipContent>
             </Tooltip>
 
-            <nav className="flex flex-col items-center gap-2">
-              {NAV_ITEMS.map((item) => {
+            <nav className="workspace-rail-nav">
+              {NAV_ITEMS.filter((item) => item.href !== "/profile").map((item) => {
                 const active = isRouteActive(pathname, item.href);
                 const Icon = item.Icon;
                 return (
@@ -326,14 +333,10 @@ function WorkspaceShellInner({
                         href={item.href}
                         aria-label={item.label}
                         aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "forest-transition flex h-11 w-11 items-center justify-center rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-sprout)]",
-                          active
-                            ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]",
-                        )}
+                        className="workspace-rail-item"
                       >
-                        <Icon className="h-5 w-5" aria-hidden="true" />
+                        <Icon className="workspace-rail-icon" aria-hidden="true" />
+                        <span>{item.label}</span>
                       </Link>
                     </TooltipTrigger>
                     <TooltipContent side="left">{item.label}</TooltipContent>
@@ -342,29 +345,40 @@ function WorkspaceShellInner({
               })}
             </nav>
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  aria-label={themeLabel}
-                  className="forest-transition flex h-10 w-10 cursor-pointer items-center justify-center rounded-2xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-sprout)]"
-                >
-                  {theme === "dark" ? (
-                    <Sun className="h-5 w-5 text-[var(--accent-sun)]" aria-hidden="true" />
-                  ) : (
-                    <Moon className="h-5 w-5" aria-hidden="true" />
-                  )}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="left">{themeLabel}</TooltipContent>
-            </Tooltip>
+            <Link href="/profile" className="workspace-avatar workspace-rail-profile" aria-label="پروفایل">
+              {profileInitial ?? <UserRound size={19} />}
+            </Link>
           </aside>
 
           {/* Central Workspace Canvas */}
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 px-4 py-3.5 backdrop-blur-md sm:px-6 lg:px-8">
-              <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+            <header className="workspace-header sticky top-0 z-30">
+              <div className="workspace-topbar">
+                <JalaliDatePill timeZone={timezone} calendarPreference={calendarPreference} className="workspace-date" href="/planner" />
+                <div className="workspace-top-controls">
+                  <WorkspaceLookup timeZone={timezone} />
+                  <button type="button" onClick={toggleTheme} aria-label={themeLabel} className="workspace-icon workspace-theme">
+                    {theme === "dark" ? <Moon size={23} /> : <Sun size={23} />}
+                  </button>
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <button className="workspace-profile" aria-label="منوی پروفایل" type="button">
+                        <ChevronDown size={17} />
+                        <span className="workspace-avatar">{profileInitial ?? <UserRound size={19} />}</span>
+                        <Leaf className="workspace-profile-leaf" size={15} aria-hidden="true" />
+                      </button>
+                    </DialogTrigger>
+                    <DialogContent aria-describedby={undefined}>
+                      <DialogTitle>{displayName || "حساب کاربری"}</DialogTitle>
+                      <ul className="workspace-lookup-results">
+                        <li><DialogClose asChild><Link href="/profile">مشاهدهٔ پروفایل</Link></DialogClose></li>
+                        <li><DialogClose asChild><Link href="/settings">تنظیمات حساب</Link></DialogClose></li>
+                      </ul>
+                    </DialogContent>
+                  </Dialog>
+                </div>
+              </div>
+              <div className={cn("workspace-pagebar", isWorld && "workspace-pagebar-world")}>
                 <div className="min-w-0 flex-1 text-start">
                   <h1 className="truncate text-2xl font-bold tracking-[-0.01em] text-[var(--text-primary)]">
                     {pageTitle}
@@ -377,7 +391,6 @@ function WorkspaceShellInner({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <JalaliDatePill timeZone={timezone} calendarPreference={calendarPreference} />
                   <div ref={setActionsHost} className="flex items-center gap-2" />
                   {inspector !== null && !isOpen ? (
                     <Button
@@ -390,26 +403,11 @@ function WorkspaceShellInner({
                       <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   ) : null}
-                  <button
-                    type="button"
-                    onClick={toggleTheme}
-                    aria-label={themeLabel}
-                    className="forest-transition flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] md:hidden"
-                  >
-                    {theme === "dark" ? (
-                      <Sun
-                        className="h-4 w-4 text-[var(--accent-sun)]"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Moon className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
                 </div>
               </div>
             </header>
 
-            <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-24 sm:px-6 md:pb-8 lg:px-8">
+            <main className={cn("workspace-main w-full flex-1", !isWorld && "mx-auto max-w-6xl px-4 py-5 pb-24 sm:px-6 md:pb-8 lg:px-8")}>
               {children}
             </main>
           </div>
@@ -498,16 +496,18 @@ function WorkspaceShellInner({
 
 export function WorkspaceShell({
   children,
+  displayName,
   timezone,
   calendarPreference,
 }: {
   readonly children: React.ReactNode;
+  readonly displayName: string;
   readonly timezone: string;
   readonly calendarPreference: "jalali" | "gregorian";
 }) {
   return (
     <WorkspaceInspectorProvider>
-      <WorkspaceShellInner timezone={timezone} calendarPreference={calendarPreference}>{children}</WorkspaceShellInner>
+      <WorkspaceShellInner displayName={displayName} timezone={timezone} calendarPreference={calendarPreference}>{children}</WorkspaceShellInner>
     </WorkspaceInspectorProvider>
   );
 }

@@ -83,7 +83,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     it("traverses an area through a goal to its note and removes dangling edges after deletion", async () => {
       const deps = getUseCaseDeps();
       const area = await createLifeArea(deps, owner, { name: "Learning" });
-      const goal = await createGoal(deps, owner, { title: "Fluency" });
+      const deadline = "2026-12-12T12:00:00.000Z";
+      const goal = await createGoal(deps, owner, {
+        title: "Fluency",
+        why: "Read in the original language",
+        description: "Study over the winter",
+        targetAt: deadline,
+      });
       const note = await createNote(deps, owner, {
         content: "A useful reference",
       });
@@ -111,6 +117,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       });
       const initial = (await client(owner).knowledge())!,
         index = indexWorld(initial);
+      const goalNode = index.byKey.get(`goal:${goal.id}`);
+      expect(goalNode).toMatchObject({
+        detail: "Read in the original language",
+        description: "Study over the winter",
+      });
+      expect(new Date(goalNode?.targetAt ?? "").toISOString()).toBe(deadline);
       expect(areaBranch(index, `area:${area.id}`).has(`note:${note.id}`)).toBe(
         true,
       );

@@ -65,6 +65,9 @@ export function NodeDetails({
               .join(" · ")}
           </p>
         )}
+        {node.kind === "goal" && node.description && node.description !== node.detail && (
+          <p className="hub-description">{node.description}</p>
+        )}
         {node.detail && <p className="hub-description">{node.detail}</p>}
         {node.progress !== null && (
           <div className="hub-stat">

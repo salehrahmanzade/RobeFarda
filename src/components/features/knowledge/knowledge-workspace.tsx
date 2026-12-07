@@ -22,6 +22,7 @@ import type {
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DomainGraph } from "./domain-graph";
 import { Landscape, routeColor } from "./landscape";
+import { GoalOverview } from "./goal-overview";
 import { NodeDetails } from "./node-details";
 import {
   fa,
@@ -32,6 +33,7 @@ import {
   routeStops,
 } from "./world-model";
 import "./world.css";
+import "./journey.css";
 
 const views = [
   { id: "world", label: "نمای سرزمین", Icon: Mountain },
@@ -39,7 +41,9 @@ const views = [
   { id: "graph", label: "شبکهٔ دانش", Icon: Network },
 ] as const;
 
-export function KnowledgeWorkspace({ initialGoal }: { initialGoal?: string }) {
+export function KnowledgeWorkspace({ initialGoal, initialNode, timeZone }: {
+  initialGoal?: string; initialNode?: string; timeZone: string;
+}) {
   const [world, setWorld] = useState<KnowledgeWorld | null>(null);
   const [error, setError] = useState(false);
   const revision = useRef<string | undefined>(undefined);
@@ -93,6 +97,8 @@ export function KnowledgeWorkspace({ initialGoal }: { initialGoal?: string }) {
         <WorldViews
           world={world}
           initialGoal={initialGoal}
+          initialNode={initialNode}
+          timeZone={timeZone}
           refresh={() => refresh(true)}
         />
       ) : (
@@ -105,10 +111,14 @@ export function KnowledgeWorkspace({ initialGoal }: { initialGoal?: string }) {
 function WorldViews({
   world,
   initialGoal,
+  initialNode,
+  timeZone,
   refresh,
 }: {
   world: KnowledgeWorld;
   initialGoal?: string;
+  initialNode?: string;
+  timeZone: string;
   refresh: () => void;
 }) {
   const index = useMemo(() => indexWorld(world), [world]);
@@ -122,8 +132,9 @@ function WorldViews({
     goals[0];
   const [view, setView] = useState<(typeof views)[number]["id"]>("world");
   const [routeKey, setRoute] = useState<KnowledgeKey>();
-  const [picked, setPicked] = useState<KnowledgeKey>();
-  const [sheet, setSheet] = useState(false);
+  const initialDetail = world.nodes.find((node) => node.key === initialNode);
+  const [picked, setPicked] = useState<KnowledgeKey | undefined>(initialDetail?.key);
+  const [sheet, setSheet] = useState(Boolean(initialDetail));
   const lastTrigger = useRef<HTMLElement | null>(null);
   const routes = goal ? index.children(goal.key, "roadmap") : [];
   const routeIndex = Math.max(
@@ -132,14 +143,16 @@ function WorldViews({
     ),
     route = routes[routeIndex];
   const detail = (picked && index.byKey.get(picked)) || goal;
-  function inspect(node: KnowledgeNode) {
+  const terrainView = view === "world" && goal;
+  const stations = routes.flatMap((roadmap) => index.children(roadmap.key, "milestone"));
+  function inspect(node: KnowledgeNode, restoreFocusTo?: HTMLElement) {
     setPicked(node.key);
-    if (window.matchMedia("(max-width: 1023px)").matches) {
+    if (view === "world" || window.matchMedia("(max-width: 1023px)").matches) {
       if (!sheet)
-        lastTrigger.current =
-          document.activeElement instanceof HTMLElement
+        lastTrigger.current = restoreFocusTo ??
+          (document.activeElement instanceof HTMLElement
             ? document.activeElement
-            : null;
+            : null);
       setSheet(true);
     }
   }
@@ -148,11 +161,10 @@ function WorldViews({
     setPicked(key);
     setRoute(undefined);
   }
-  return (
-    <>
+  const toolbar = (
       <header className="hub-toolbar">
         <div>
-          <h1>سرزمین من</h1>
+          {!terrainView && <h1>سرزمین من</h1>}
           <div className="hub-select">
             {goals.length > 0 && (
               <>
@@ -193,7 +205,37 @@ function WorldViews({
           <RefreshCw size={17} />
         </button>
       </header>
-      <div className="hub-layout">
+  );
+  const viewSwitcher = (
+    <div className="journey-view-switcher" role="group" aria-label="تغییر نمای سرزمین">
+      {views.map(({ id, label, Icon }) => (
+        <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+          <Icon size={14} aria-hidden="true" />{label}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      {terrainView ? (
+        <div className="journey-layout">
+          <Landscape goal={goal} goals={goals} routes={routes} routeIndex={routeIndex}
+            index={index} selected={picked} onSelect={inspect} selectGoal={selectGoal} timeZone={timeZone}
+            stations={stations} refresh={refresh}
+          />
+          <GoalOverview key={goal.key} goal={goal} index={index} routes={routes} selectedRoute={route?.key}
+            chooseRoute={(roadmap) => {
+              setRoute(roadmap.key);
+              setPicked(roadmap.key);
+            }}
+            inspect={inspect}
+            viewSwitcher={viewSwitcher}
+          />
+        </div>
+      ) : (
+      <div className="hub-structured">
+        {toolbar}
+        <div className="hub-layout">
         <div className="hub-main">
           {view === "graph" ? (
             <DomainGraph
@@ -214,17 +256,6 @@ function WorldViews({
             </div>
           ) : (
             <>
-              {view === "world" && (
-                <Landscape
-                  key={goal.key}
-                  goal={goal}
-                  routes={routes}
-                  routeIndex={routeIndex}
-                  index={index}
-                  selected={detail?.key ?? goal.key}
-                  onSelect={inspect}
-                />
-              )}
               {routes.length ? (
                 <section className="hub-panel">
                   <h2>
@@ -329,7 +360,9 @@ function WorldViews({
             />
           </aside>
         )}
+        </div>
       </div>
+      )}
       {detail && (
         <Dialog open={sheet} onOpenChange={setSheet}>
           <DialogContent

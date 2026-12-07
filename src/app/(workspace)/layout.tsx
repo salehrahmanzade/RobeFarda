@@ -7,5 +7,5 @@ export default async function WorkspaceLayout({
   children: React.ReactNode;
 }>) {
   const account = await requireWebAccount();
-  return <WorkspaceShell timezone={account.timezone} calendarPreference={account.calendarPreference}>{children}</WorkspaceShell>;
+  return <WorkspaceShell displayName={account.displayName} timezone={account.timezone} calendarPreference={account.calendarPreference}>{children}</WorkspaceShell>;
 }

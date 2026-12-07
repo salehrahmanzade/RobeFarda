@@ -126,7 +126,7 @@ async function fetchGoalsSnapshot() {
   };
 }
 
-export function GoalsWorkspace() {
+export function GoalsWorkspace({ initialGoalId }: { initialGoalId?: string } = {}) {
   const { toast } = useToast();
   const {
     inspector,
@@ -513,6 +513,12 @@ export function GoalsWorkspace() {
   );
 
   const activeInspectorId = inspector?.id ?? null;
+  const openedInitialGoal = React.useRef(false);
+  React.useEffect(() => {
+    if (openedInitialGoal.current || !initialGoalId || !data.goals.some((goal) => goal.id === initialGoalId)) return;
+    openedInitialGoal.current = true;
+    handleInspect({ kind: "goal", id: initialGoalId });
+  }, [data.goals, handleInspect, initialGoalId]);
 
   React.useEffect(() => {
     if (!selectedInspector) return;
